@@ -1,0 +1,154 @@
+---Session Manager for Curvim
+---Handles session lifecycle, persistence, and per-project tracking
+
+local storage = require("curvim.storage")
+
+local M = {}
+
+---@type table<string, string> Map of project root to session_id (in-memory cache)
+M.sessions = {}
+
+---@type table<string, ConversationEntry[]> In-memory conversation history
+M.conversations = {}
+
+---@class ConversationEntry
+---@field role "user"|"assistant"
+---@field content string
+---@field timestamp number
+---@field mode "ask"|"plan"|"agent"
+
+---Initialize session manager, loading persisted sessions
+function M.init()
+  -- Sessions are loaded lazily when needed
+end
+
+---Get session ID for a project (from memory or disk)
+---@param project_root string
+---@return string?
+function M.get(project_root)
+  -- Check memory first
+  if M.sessions[project_root] then
+    return M.sessions[project_root]
+  end
+
+  -- Try loading from disk
+  local stored = storage.load_session(project_root)
+  if stored and stored.session_id then
+    M.sessions[project_root] = stored.session_id
+    return stored.session_id
+  end
+
+  return nil
+end
+
+---Set session ID for a project (memory + disk)
+---@param project_root string
+---@param session_id string
+---@param backend? string
+function M.set(project_root, session_id, backend)
+  M.sessions[project_root] = session_id
+  storage.save_session(project_root, session_id, backend)
+end
+
+---Clear session for a project (memory + disk)
+---@param project_root string
+function M.clear(project_root)
+  M.sessions[project_root] = nil
+  M.conversations[project_root] = nil
+  storage.delete_session(project_root)
+end
+
+---Check if a project has an active session
+---@param project_root string
+---@return boolean
+function M.has(project_root)
+  return M.get(project_root) ~= nil
+end
+
+---Get conversation history for a project
+---@param project_root string
+---@return ConversationEntry[]
+function M.get_history(project_root)
+  if not M.conversations[project_root] then
+    M.conversations[project_root] = {}
+  end
+  return M.conversations[project_root]
+end
+
+---Add entry to conversation history
+---@param project_root string
+---@param entry ConversationEntry
+function M.add_to_history(project_root, entry)
+  if not M.conversations[project_root] then
+    M.conversations[project_root] = {}
+  end
+  entry.timestamp = entry.timestamp or vim.fn.localtime()
+  table.insert(M.conversations[project_root], entry)
+end
+
+---Clear conversation history for a project
+---@param project_root string
+function M.clear_history(project_root)
+  M.conversations[project_root] = {}
+end
+
+---Get conversation count for a project
+---@param project_root string
+---@return number
+function M.get_conversation_count(project_root)
+  local history = M.conversations[project_root]
+  return history and #history or 0
+end
+
+---List all sessions (from disk)
+---@return StoredSession[]
+function M.list()
+  return storage.list_sessions()
+end
+
+---Clear all sessions (memory + disk)
+---@return number Number of sessions cleared
+function M.clear_all()
+  M.sessions = {}
+  M.conversations = {}
+  return storage.clear_all_sessions()
+end
+
+---Get session info for display
+---@param project_root string
+---@return table?
+function M.info(project_root)
+  local stored = storage.load_session(project_root)
+  if not stored then
+    return nil
+  end
+
+  return {
+    session_id = stored.session_id,
+    project_root = stored.project_root,
+    backend = stored.backend,
+    created_at = stored.created_at,
+    updated_at = stored.updated_at,
+    conversation_count = stored.conversation_count,
+    current_history_count = M.get_conversation_count(project_root),
+  }
+end
+
+---Get session statistics
+---@return table
+function M.stats()
+  local store_stats = storage.stats()
+  local active_sessions = 0
+  for _ in pairs(M.sessions) do
+    active_sessions = active_sessions + 1
+  end
+
+  return {
+    active_sessions = active_sessions,
+    stored_sessions = store_stats.sessions_count,
+    total_conversations = store_stats.total_conversations,
+    data_dir = store_stats.data_dir,
+  }
+end
+
+return M

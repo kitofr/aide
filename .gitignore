@@ -1,0 +1,27 @@
+# Lua
+*.luac
+lua_modules/
+.luarocks/
+
+# Generated help tags
+doc/tags
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+.tests/
+luacov.report.out
+luacov.stats.out
+
+# Local development
+.env
+.envrc

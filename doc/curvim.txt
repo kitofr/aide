@@ -1,0 +1,333 @@
+*curvim.txt*    Cursor Agent workflows in Neovim
+
+==============================================================================
+CONTENTS                                                      *curvim-contents*
+
+    1. Introduction ............................ |curvim-introduction|
+    2. Requirements ............................ |curvim-requirements|
+    3. Installation ............................ |curvim-installation|
+    4. Setup ................................... |curvim-setup|
+    5. Commands ................................ |curvim-commands|
+    6. Modes ................................... |curvim-modes|
+    7. Keymaps ................................. |curvim-keymaps|
+    8. Configuration ........................... |curvim-configuration|
+    9. Review UI ............................... |curvim-review|
+   10. API ..................................... |curvim-api|
+   11. Troubleshooting ......................... |curvim-troubleshooting|
+
+==============================================================================
+1. INTRODUCTION                                           *curvim-introduction*
+
+Curvim brings Cursor Agent-style AI workflows into Neovim. It provides three
+modes for interacting with AI:
+
+- Ask: Question & Answer mode (no file edits)
+- Plan: Planning mode (shows what would be done, no edits)
+- Agent: Full agent mode (proposes edits with review UI)
+
+Curvim integrates with the Cursor CLI (`agent`) and provides a polished UI
+for streaming output, mode switching, and safe file editing with diff review.
+
+==============================================================================
+2. REQUIREMENTS                                           *curvim-requirements*
+
+- Neovim >= 0.9.0 (0.10+ recommended for vim.system support)
+- Cursor CLI (`agent` command on PATH)
+- Active Cursor authentication
+
+==============================================================================
+3. INSTALLATION                                           *curvim-installation*
+
+Using lazy.nvim: >lua
+    {
+      "yourusername/curvim.nvim",
+      config = function()
+        require("curvim").setup()
+      end,
+    }
+<
+
+Using packer.nvim: >lua
+    use {
+      "yourusername/curvim.nvim",
+      config = function()
+        require("curvim").setup()
+      end
+    }
+<
+
+Using vim-plug: >vim
+    Plug 'yourusername/curvim.nvim'
+    lua require("curvim").setup()
+<
+
+==============================================================================
+4. SETUP                                                       *curvim-setup*
+
+Call the setup function in your Neovim configuration: >lua
+
+    require("curvim").setup({
+      -- All options are optional
+      cli = {
+        command = "agent",       -- CLI command name
+        args = {},               -- Additional CLI arguments
+        timeout = 120000,        -- Timeout in ms (2 minutes)
+        output_format = "stream-json",  -- or "json"
+      },
+      ui = {
+        layout = "split",        -- "split" or "float"
+        split_width = 60,        -- Width of split panel
+        split_position = "right", -- "right" or "left"
+        float_width = 0.4,       -- Float width as ratio
+        float_height = 0.8,      -- Float height as ratio
+        border = "rounded",      -- Border style
+      },
+      keymaps = {
+        toggle = "<leader>cc",   -- Toggle panel
+        cycle_mode = "<S-Tab>",  -- Cycle modes in panel
+        send = "<CR>",           -- Send prompt
+        cancel = "<C-c>",        -- Cancel request
+        apply = "a",             -- Apply change (review)
+        reject = "x",            -- Reject change (review)
+        apply_all = "A",         -- Apply all (review)
+        reject_all = "X",        -- Reject all (review)
+      },
+      model = nil,               -- Model override (uses CLI default)
+    })
+<
+
+==============================================================================
+5. COMMANDS                                                   *curvim-commands*
+
+                                                                  *:CurvimAsk*
+:CurvimAsk [prompt]
+    Open Curvim in Ask mode. Answers questions without making any edits.
+    If no prompt is provided, opens an input dialog.
+
+                                                                 *:CurvimPlan*
+:CurvimPlan [prompt]
+    Open Curvim in Plan mode. Shows what would be done without making edits.
+    Useful for understanding the agent's approach before committing.
+
+                                                                *:CurvimAgent*
+:CurvimAgent [prompt]
+    Open Curvim in Agent mode. Proposes file edits that MUST be reviewed
+    before applying. Opens the review UI after completion.
+
+                                                               *:CurvimToggle*
+:CurvimToggle
+    Toggle the Curvim chat panel open/closed.
+
+                                                               *:CurvimCancel*
+:CurvimCancel
+    Cancel the currently running request.
+
+                                                                *:CurvimClear*
+:CurvimClear
+    Clear conversation history for the current project.
+
+                                                               *:CurvimHealth*
+:CurvimHealth
+    Show Curvim health status including CLI availability.
+
+                                                               *:CurvimReview*
+:CurvimReview
+    Open/close the review UI for pending file changes.
+
+==============================================================================
+6. MODES                                                       *curvim-modes*
+
+Curvim has three distinct modes:
+
+ASK MODE                                                      *curvim-mode-ask*
+    Question and answer mode. The AI responds to your questions but does
+    not propose or make any file changes. Use this for:
+    - Understanding code
+    - Getting explanations
+    - General questions
+
+PLAN MODE                                                    *curvim-mode-plan*
+    Planning mode. The AI explains what it would do to accomplish a task
+    but does not actually make changes. Use this for:
+    - Understanding the agent's approach
+    - Reviewing strategy before committing
+    - Complex refactoring planning
+
+AGENT MODE                                                  *curvim-mode-agent*
+    Full agent mode. The AI proposes concrete file edits that are shown
+    in a review UI before applying. Changes are NEVER applied automatically.
+    Use this for:
+    - Writing new code
+    - Refactoring
+    - Bug fixes
+    - Any task requiring file changes
+
+Cycle between modes with <S-Tab> (configurable) while in the chat panel.
+
+==============================================================================
+7. KEYMAPS                                                     *curvim-keymaps*
+
+Default keymaps (configurable in setup):
+
+GLOBAL KEYMAPS~
+    <leader>cc      Toggle chat panel
+
+CHAT PANEL KEYMAPS~
+    <S-Tab>         Cycle modes (Ask -> Plan -> Agent -> Ask)
+    <CR>            Send prompt (in input area)
+    <C-CR>          Send prompt (insert mode)
+    <C-c>           Cancel running request
+    q               Close panel
+
+REVIEW UI KEYMAPS~
+    a               Apply current file's changes
+    x               Reject current file's changes
+    A               Apply all pending changes
+    X               Reject all pending changes
+    j               Next file
+    k               Previous file
+    <CR>            View diff for current file
+    q               Close review UI
+    <Esc>           Close review UI
+
+==============================================================================
+8. CONFIGURATION                                         *curvim-configuration*
+
+COMPLETE CONFIGURATION EXAMPLE~
+>lua
+    require("curvim").setup({
+      cli = {
+        command = "agent",
+        args = { "--verbose" },
+        timeout = 180000,  -- 3 minutes
+        output_format = "stream-json",
+      },
+      ui = {
+        layout = "float",
+        split_width = 80,
+        split_position = "right",
+        float_width = 0.5,
+        float_height = 0.9,
+        border = "double",
+        icons = {
+          ask = "󰘥 ",
+          plan = "󰙅 ",
+          agent = "󰚩 ",
+          thinking = "󰔟 ",
+          error = " ",
+          success = " ",
+          pending = "󰦖 ",
+        },
+      },
+      keymaps = {
+        toggle = "<leader>ai",
+        cycle_mode = "<Tab>",
+        send = "<CR>",
+        cancel = "<C-c>",
+        apply = "y",
+        reject = "n",
+        apply_all = "Y",
+        reject_all = "N",
+      },
+      model = "claude-3-opus",  -- specific model
+    })
+<
+
+==============================================================================
+9. REVIEW UI                                                   *curvim-review*
+
+When Agent mode completes with file changes, the Review UI opens automatically.
+
+The Review UI shows:
+- List of files with pending changes
+- Status indicator (pending/applied/rejected) for each file
+- Side-by-side diff view using Neovim's built-in diff mode
+
+WORKFLOW~
+    1. Agent proposes changes
+    2. Review UI opens with file list
+    3. Navigate files with j/k
+    4. View diffs with <CR>
+    5. Apply (a) or reject (x) each file
+    6. Or apply all (A) / reject all (X)
+    7. Close with q when done
+
+SAFETY~
+    - Changes are NEVER applied automatically
+    - Each file must be explicitly approved
+    - Rejected changes are discarded
+    - Applied changes write to disk and reload open buffers
+
+==============================================================================
+10. API                                                           *curvim-api*
+
+The Curvim module exposes these functions:
+
+require("curvim").setup({opts})                              *curvim.setup()*
+    Initialize Curvim with configuration options.
+
+require("curvim").ask([prompt])                                *curvim.ask()*
+    Run in Ask mode. Opens input dialog if no prompt given.
+
+require("curvim").plan([prompt])                              *curvim.plan()*
+    Run in Plan mode. Opens input dialog if no prompt given.
+
+require("curvim").agent([prompt])                            *curvim.agent()*
+    Run in Agent mode. Opens input dialog if no prompt given.
+
+require("curvim").toggle([mode])                            *curvim.toggle()*
+    Toggle the chat panel. Optionally set mode on open.
+
+require("curvim").open([mode])                                *curvim.open()*
+    Open the chat panel. Optionally set mode.
+
+require("curvim").close()                                    *curvim.close()*
+    Close the chat panel.
+
+require("curvim").cancel()                                  *curvim.cancel()*
+    Cancel the running request.
+
+require("curvim").clear_history()                    *curvim.clear_history()*
+    Clear conversation history for current project.
+
+require("curvim").health()                                  *curvim.health()*
+    Return health status table.
+
+require("curvim").run(mode, prompt)                            *curvim.run()*
+    Run a specific mode with a prompt. Used internally.
+
+==============================================================================
+11. TROUBLESHOOTING                                   *curvim-troubleshooting*
+
+CLI NOT FOUND~
+    Error: "CLI command 'agent' not found in PATH"
+    
+    Make sure the Cursor CLI is installed and accessible:
+    1. Verify with: `which agent` or `agent --version`
+    2. Add to PATH if needed
+    3. Or configure: `cli = { command = "/path/to/agent" }`
+
+AUTHENTICATION ERRORS~
+    Error: "Authentication error"
+    
+    The Cursor CLI requires authentication:
+    1. Open Cursor IDE
+    2. Sign in to your account
+    3. Try again
+
+TIMEOUT ERRORS~
+    Error: "CLI exited with code..." or timeout
+    
+    Increase timeout in config: `cli = { timeout = 300000 }`
+
+PARSE ERRORS~
+    Error: "Failed to parse JSON response"
+    
+    Try switching output format: `cli = { output_format = "json" }`
+
+NO STREAMING~
+    If streaming doesn't work, fall back to JSON mode:
+    `cli = { output_format = "json" }`
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
