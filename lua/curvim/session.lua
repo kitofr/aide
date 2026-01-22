@@ -56,6 +56,7 @@ function M.clear(project_root)
   M.sessions[project_root] = nil
   M.conversations[project_root] = nil
   storage.delete_session(project_root)
+  storage.delete_conversation(project_root)
 end
 
 ---Check if a project has an active session
@@ -65,31 +66,39 @@ function M.has(project_root)
   return M.get(project_root) ~= nil
 end
 
----Get conversation history for a project
+---Get conversation history for a project (loads from disk if not in memory)
 ---@param project_root string
 ---@return ConversationEntry[]
 function M.get_history(project_root)
   if not M.conversations[project_root] then
-    M.conversations[project_root] = {}
+    -- Try loading from disk
+    local stored = storage.load_conversation(project_root)
+    M.conversations[project_root] = stored or {}
   end
   return M.conversations[project_root]
 end
 
----Add entry to conversation history
+---Add entry to conversation history (persists to disk)
 ---@param project_root string
 ---@param entry ConversationEntry
 function M.add_to_history(project_root, entry)
   if not M.conversations[project_root] then
-    M.conversations[project_root] = {}
+    -- Load existing history first
+    local stored = storage.load_conversation(project_root)
+    M.conversations[project_root] = stored or {}
   end
   entry.timestamp = entry.timestamp or vim.fn.localtime()
   table.insert(M.conversations[project_root], entry)
+
+  -- Persist to disk
+  storage.save_conversation(project_root, M.conversations[project_root])
 end
 
 ---Clear conversation history for a project
 ---@param project_root string
 function M.clear_history(project_root)
   M.conversations[project_root] = {}
+  storage.delete_conversation(project_root)
 end
 
 ---Get conversation count for a project
@@ -111,7 +120,16 @@ end
 function M.clear_all()
   M.sessions = {}
   M.conversations = {}
-  return storage.clear_all_sessions()
+  local count = storage.clear_all_sessions()
+  -- Also clear all conversations
+  local conv_dir = storage.get_conversations_dir()
+  if vim.fn.isdirectory(conv_dir) == 1 then
+    local files = vim.fn.glob(conv_dir .. "/*.json", false, true)
+    for _, filepath in ipairs(files) do
+      vim.fn.delete(filepath)
+    end
+  end
+  return count
 end
 
 ---Get session info for display
@@ -152,3 +170,5 @@ function M.stats()
 end
 
 return M
+
+

@@ -4,12 +4,15 @@
 ---@field ui CurvimUiConfig
 ---@field keymaps CurvimKeymapsConfig
 ---@field model? string
+---@field debug boolean Enable debug logging
 
 ---@class CurvimCliConfig
 ---@field command string
 ---@field args string[]
 ---@field timeout number
 ---@field output_format "stream-json"|"json"
+---@field auto_approve_mcp boolean Auto-approve MCP servers
+---@field force_tools boolean Force allow tools without confirmation
 
 ---@class CurvimUiConfig
 ---@field layout "split"|"float"
@@ -44,11 +47,14 @@ local M = {}
 ---@type CurvimConfig
 M.defaults = {
   backend = "cursor", -- only cursor is implemented for now
+  debug = false, -- enable debug logging
   cli = {
     command = "agent",
     args = {},
-    timeout = 120000, -- 2 minutes
+    timeout = 300000, -- 5 minutes (increase for complex tasks)
     output_format = "stream-json", -- prefer streaming, fallback to json
+    auto_approve_mcp = true, -- auto-approve MCP servers
+    force_tools = true, -- force allow tools without confirmation
   },
   ui = {
     layout = "split",
@@ -61,6 +67,7 @@ M.defaults = {
       ask = "󰘥 ",
       plan = "󰙅 ",
       agent = "󰚩 ",
+      debug = " ",
       thinking = "󰔟 ",
       error = " ",
       success = " ",
@@ -141,4 +148,22 @@ function M.get()
   return M.options
 end
 
+---Check if debug mode is enabled
+---@return boolean
+function M.is_debug()
+  return M.options.debug == true
+end
+
+---Log a debug message (only if debug mode enabled)
+---@param msg string
+---@param ... any Additional format arguments
+function M.debug(msg, ...)
+  if M.is_debug() then
+    local formatted = string.format(msg, ...)
+    vim.notify("[Curvim Debug] " .. formatted, vim.log.levels.DEBUG)
+  end
+end
+
 return M
+
+

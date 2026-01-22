@@ -1,7 +1,12 @@
 ---Undo Stack for Curvim
 ---Tracks applied changes and allows reverting them
 
+local storage = require("curvim.storage")
+
 local M = {}
+
+---@type boolean Whether stack has been loaded from disk
+M.loaded = false
 
 ---@class CurvimChange
 ---@field id string Unique change ID
@@ -23,6 +28,24 @@ local function generate_id()
   return string.format("%s-%04x", os.time(), math.random(0, 0xFFFF))
 end
 
+---Load undo stack from disk (if not already loaded)
+function M.load()
+  if M.loaded then
+    return
+  end
+
+  local stored = storage.load_undo_stack()
+  if stored then
+    M.stack = stored
+  end
+  M.loaded = true
+end
+
+---Save undo stack to disk
+function M.save()
+  storage.save_undo_stack(M.stack)
+end
+
 ---Push a change onto the stack
 ---@param file_path string
 ---@param original string
@@ -30,6 +53,9 @@ end
 ---@param description? string
 ---@return string Change ID
 function M.push(file_path, original, modified, description)
+  -- Ensure stack is loaded
+  M.load()
+
   local change = {
     id = generate_id(),
     file_path = file_path,
@@ -46,6 +72,9 @@ function M.push(file_path, original, modified, description)
     table.remove(M.stack, 1)
   end
 
+  -- Persist to disk
+  M.save()
+
   return change.id
 end
 
@@ -53,6 +82,7 @@ end
 ---@param file_path string
 ---@return CurvimChange?
 function M.get_latest(file_path)
+  M.load()
   for i = #M.stack, 1, -1 do
     if M.stack[i].file_path == file_path then
       return M.stack[i]
@@ -65,6 +95,7 @@ end
 ---@param id string
 ---@return CurvimChange?, number?
 function M.get(id)
+  M.load()
   for i, change in ipairs(M.stack) do
     if change.id == id then
       return change, i
@@ -122,6 +153,9 @@ function M.undo(id)
   -- Remove from stack
   table.remove(M.stack, idx)
 
+  -- Persist to disk
+  M.save()
+
   return true, nil
 end
 
@@ -155,6 +189,7 @@ end
 ---@param file_path? string Optional filter by file
 ---@return CurvimChange[]
 function M.list(file_path)
+  M.load()
   local result = {}
 
   for i = #M.stack, 1, -1 do
@@ -186,6 +221,7 @@ end
 ---Clear all changes
 function M.clear()
   M.stack = {}
+  storage.clear_undo_stack()
 end
 
 ---Clear changes for a specific file
@@ -205,6 +241,17 @@ function M.clear_for_file(file_path)
 
   M.stack = new_stack
   return count
+end
+
+---Undo the most recent change (any file)
+---@return boolean, string?
+function M.undo_last()
+  M.load()
+  if #M.stack == 0 then
+    return false, "No changes to undo"
+  end
+  local change = M.stack[#M.stack]
+  return M.undo(change.id)
 end
 
 ---Get statistics
@@ -268,3 +315,5 @@ function M.pick()
 end
 
 return M
+
+

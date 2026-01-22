@@ -82,6 +82,34 @@ M.builtin = {
     icon = "󰒃",
     description = "Check for security issues",
   },
+  split = {
+    name = "Split Task",
+    prompt = "Break down this task into smaller, independent steps that can be executed one at a time. Each step should be completable in under 2 minutes. Format as a numbered list with clear, specific actions.\n\nTask: {selection}",
+    mode = "plan",
+    icon = "󰿟",
+    description = "Split a large task into smaller steps",
+  },
+  continue_task = {
+    name = "Continue",
+    prompt = "Continue where you left off with the previous task.",
+    mode = "agent",
+    icon = "󰐊",
+    description = "Resume interrupted task",
+  },
+  step_by_step = {
+    name = "Step by Step",
+    prompt = "Execute only the FIRST incomplete step from the plan. Do not attempt multiple steps. After completing one step, stop and report what was done.\n\nPlan:\n{selection}",
+    mode = "agent",
+    icon = "󰼛",
+    description = "Execute one step at a time",
+  },
+  fix_error = {
+    name = "Fix Error",
+    prompt = "Fix this error: {error}\n\nCode context:\n```\n{code_context}\n```",
+    mode = "agent",
+    icon = "",
+    description = "Fix the diagnostic error under cursor",
+  },
 }
 
 ---@type table<string, CurvimAction>
@@ -236,6 +264,76 @@ function M.pick()
   end)
 end
 
+---Fix the diagnostic error under cursor
+---@return boolean success
+function M.fix_error_under_cursor()
+  local buf = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local line = cursor[1] - 1 -- 0-indexed
+
+  -- Get diagnostics on current line
+  local diagnostics = vim.diagnostic.get(buf, { lnum = line })
+
+  if #diagnostics == 0 then
+    -- Try nearby lines (2 lines up/down)
+    for offset = 1, 2 do
+      diagnostics = vim.diagnostic.get(buf, { lnum = line - offset })
+      if #diagnostics > 0 then
+        line = line - offset
+        break
+      end
+      diagnostics = vim.diagnostic.get(buf, { lnum = line + offset })
+      if #diagnostics > 0 then
+        line = line + offset
+        break
+      end
+    end
+  end
+
+  if #diagnostics == 0 then
+    vim.notify("Curvim: No diagnostics found near cursor", vim.log.levels.WARN)
+    return false
+  end
+
+  -- Get the first (most severe) diagnostic
+  table.sort(diagnostics, function(a, b)
+    return (a.severity or 4) < (b.severity or 4)
+  end)
+  local diag = diagnostics[1]
+
+  -- Get surrounding code context (5 lines before and after)
+  local start_line = math.max(0, line - 5)
+  local end_line = math.min(vim.api.nvim_buf_line_count(buf), line + 6)
+  local lines = vim.api.nvim_buf_get_lines(buf, start_line, end_line, false)
+  local code_context = table.concat(lines, "\n")
+
+  -- Build error message
+  local error_msg = diag.message or "Unknown error"
+  if diag.source then
+    error_msg = "[" .. diag.source .. "] " .. error_msg
+  end
+
+  -- Get file info
+  local file_path = vim.api.nvim_buf_get_name(buf)
+  local file_type = vim.bo[buf].filetype
+
+  local prompt = string.format(
+    "Fix this %s error on line %d:\n\n%s\n\nCode context (lines %d-%d):\n```%s\n%s\n```\n\nFile: %s",
+    file_type ~= "" and file_type or "code",
+    line + 1,
+    error_msg,
+    start_line + 1,
+    end_line,
+    file_type,
+    code_context,
+    file_path ~= "" and vim.fn.fnamemodify(file_path, ":~:.") or "unnamed"
+  )
+
+  local curvim = require("curvim")
+  curvim.run("agent", prompt)
+  return true
+end
+
 ---Setup keymaps for quick actions
 ---@param opts? table Keymap options
 function M.setup_keymaps(opts)
@@ -287,3 +385,5 @@ function M.setup_keymaps(opts)
 end
 
 return M
+
+

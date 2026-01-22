@@ -191,4 +191,152 @@ function M.stats()
   }
 end
 
+---Get the conversations directory
+---@return string
+function M.get_conversations_dir()
+  return M.get_data_dir() .. "/conversations"
+end
+
+---Save conversation history to disk
+---@param project_root string
+---@param history ConversationEntry[]
+---@return boolean, string?
+function M.save_conversation(project_root, history)
+  local conv_dir = M.get_conversations_dir()
+  if not ensure_dir(conv_dir) then
+    return false, "Failed to create conversations directory"
+  end
+
+  local filename = path_to_filename(project_root)
+  local filepath = conv_dir .. "/" .. filename
+
+  local data = {
+    project_root = project_root,
+    updated_at = os.time(),
+    entries = history,
+  }
+
+  local json = vim.json.encode(data)
+  local file = io.open(filepath, "w")
+  if not file then
+    return false, "Failed to open conversation file for writing"
+  end
+
+  file:write(json)
+  file:close()
+
+  return true, nil
+end
+
+---Load conversation history from disk
+---@param project_root string
+---@return ConversationEntry[]?
+function M.load_conversation(project_root)
+  local conv_dir = M.get_conversations_dir()
+  local filename = path_to_filename(project_root)
+  local filepath = conv_dir .. "/" .. filename
+
+  local file = io.open(filepath, "r")
+  if not file then
+    return nil
+  end
+
+  local content = file:read("*a")
+  file:close()
+
+  if not content or content == "" then
+    return nil
+  end
+
+  local ok, data = pcall(vim.json.decode, content)
+  if not ok or not data then
+    return nil
+  end
+
+  return data.entries
+end
+
+---Delete conversation history from disk
+---@param project_root string
+---@return boolean
+function M.delete_conversation(project_root)
+  local conv_dir = M.get_conversations_dir()
+  local filename = path_to_filename(project_root)
+  local filepath = conv_dir .. "/" .. filename
+
+  local ok = vim.fn.delete(filepath)
+  return ok == 0
+end
+
+---Get the undo directory
+---@return string
+function M.get_undo_dir()
+  return M.get_data_dir() .. "/undo"
+end
+
+---Save undo stack to disk
+---@param stack CurvimChange[]
+---@return boolean, string?
+function M.save_undo_stack(stack)
+  local undo_dir = M.get_undo_dir()
+  if not ensure_dir(undo_dir) then
+    return false, "Failed to create undo directory"
+  end
+
+  local filepath = undo_dir .. "/stack.json"
+
+  local data = {
+    updated_at = os.time(),
+    changes = stack,
+  }
+
+  local json = vim.json.encode(data)
+  local file = io.open(filepath, "w")
+  if not file then
+    return false, "Failed to open undo file for writing"
+  end
+
+  file:write(json)
+  file:close()
+
+  return true, nil
+end
+
+---Load undo stack from disk
+---@return CurvimChange[]?
+function M.load_undo_stack()
+  local undo_dir = M.get_undo_dir()
+  local filepath = undo_dir .. "/stack.json"
+
+  local file = io.open(filepath, "r")
+  if not file then
+    return nil
+  end
+
+  local content = file:read("*a")
+  file:close()
+
+  if not content or content == "" then
+    return nil
+  end
+
+  local ok, data = pcall(vim.json.decode, content)
+  if not ok or not data then
+    return nil
+  end
+
+  return data.changes
+end
+
+---Clear undo stack from disk
+---@return boolean
+function M.clear_undo_stack()
+  local undo_dir = M.get_undo_dir()
+  local filepath = undo_dir .. "/stack.json"
+  local ok = vim.fn.delete(filepath)
+  return ok == 0
+end
+
 return M
+
+

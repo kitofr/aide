@@ -106,16 +106,33 @@ end, {
   desc = "Show Curvim health status",
 })
 
--- :CurvimReview - Open review UI for pending changes
-vim.api.nvim_create_user_command("CurvimReview", function()
+-- :CurvimReview - Open review UI for changes
+vim.api.nvim_create_user_command("CurvimReview", function(opts)
   local review = require("curvim.review")
+
   if review.is_open() then
     review.close()
+    return
+  end
+
+  if opts.bang then
+    -- Quick diff view
+    review.quick_diff()
   else
-    vim.notify("No pending changes to review. Run :CurvimAgent first.", vim.log.levels.INFO)
+    -- Full review of git changes
+    review.review_git_changes()
   end
 end, {
-  desc = "Open Curvim review UI",
+  bang = true,
+  desc = "Review changes (! for quick diff)",
+})
+
+-- :CurvimDiff - Quick git diff view
+vim.api.nvim_create_user_command("CurvimDiff", function()
+  local review = require("curvim.review")
+  review.quick_diff()
+end, {
+  desc = "Show quick git diff",
 })
 
 -- :CurvimAction [name] - Run a quick action
@@ -140,12 +157,33 @@ end, {
   end,
 })
 
--- :CurvimUndo - Undo last applied change
+-- :CurvimFix - Fix the error under cursor
+vim.api.nvim_create_user_command("CurvimFix", function()
+  local actions = require("curvim.actions")
+  actions.fix_error_under_cursor()
+end, {
+  desc = "Fix the diagnostic error under cursor with AI",
+})
+
+-- :CurvimUndo - Undo applied changes (picker)
 vim.api.nvim_create_user_command("CurvimUndo", function()
   local undo = require("curvim.undo")
   undo.pick()
 end, {
-  desc = "Undo Curvim applied changes",
+  desc = "Undo Curvim applied changes (picker)",
+})
+
+-- :CurvimUndoLast - Undo the most recent change
+vim.api.nvim_create_user_command("CurvimUndoLast", function()
+  local undo = require("curvim.undo")
+  local ok, err = undo.undo_last()
+  if ok then
+    vim.notify("Curvim: Last change undone", vim.log.levels.INFO)
+  else
+    vim.notify("Curvim: " .. (err or "Nothing to undo"), vim.log.levels.WARN)
+  end
+end, {
+  desc = "Undo the most recent Curvim change",
 })
 
 -- :CurvimContext - Manage multi-file context
@@ -216,6 +254,42 @@ end, {
   desc = "Browse quick actions (requires Telescope)",
 })
 
+-- :CurvimModel - Show or change the current model
+vim.api.nvim_create_user_command("CurvimModel", function(opts)
+  local ui = require("curvim.ui")
+
+  if opts.args and opts.args ~= "" then
+    -- Set model directly
+    ui.set_model(opts.args)
+  else
+    -- Show picker
+    ui.pick_model()
+  end
+end, {
+  nargs = "?",
+  desc = "Show or change AI model",
+  complete = function()
+    local ui = require("curvim.ui")
+    local models = ui.fetch_models()
+    local completions = {}
+    for _, model in ipairs(models) do
+      table.insert(completions, model.id)
+    end
+    return completions
+  end,
+})
+
+-- :CurvimContinue - Continue after timeout/interruption
+vim.api.nvim_create_user_command("CurvimContinue", function()
+  local ui = require("curvim.ui")
+  if not ui.is_open() then
+    ui.open()
+  end
+  ui.continue_task()
+end, {
+  desc = "Continue previous task after timeout",
+})
+
 -- :CurvimBuild - Execute the current plan
 vim.api.nvim_create_user_command("CurvimBuild", function(opts)
   local ui = require("curvim.ui")
@@ -270,6 +344,40 @@ vim.api.nvim_create_user_command("CurvimDebug", function()
   vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
 end, {
   desc = "Debug Curvim session state",
+})
+
+-- :CurvimProject - Show project config info
+vim.api.nvim_create_user_command("CurvimProject", function()
+  local project = require("curvim.project")
+  project.show()
+end, {
+  desc = "Show Curvim project configuration",
+})
+
+-- :CurvimInitProject - Create project config file
+vim.api.nvim_create_user_command("CurvimInitProject", function(opts)
+  local project = require("curvim.project")
+  local format = opts.args == "text" and "text" or "json"
+  
+  local has = project.has_config()
+  if has then
+    vim.notify("Curvim: Project config already exists. Use :CurvimProject to view.", vim.log.levels.WARN)
+    return
+  end
+
+  local ok, filepath = project.create_default(nil, format)
+  if ok then
+    vim.notify("Curvim: Created " .. vim.fn.fnamemodify(filepath, ":t"), vim.log.levels.INFO)
+    vim.cmd("edit " .. filepath)
+  else
+    vim.notify("Curvim: " .. (filepath or "Failed to create config"), vim.log.levels.ERROR)
+  end
+end, {
+  nargs = "?",
+  desc = "Create Curvim project config file",
+  complete = function()
+    return { "json", "text" }
+  end,
 })
 
 -- :CurvimMCP - List MCP servers
@@ -327,3 +435,5 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
   desc = "Configure Curvim buffer options",
 })
+
+

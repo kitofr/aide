@@ -70,6 +70,7 @@ function M.run(mode, prompt)
   local config = require("curvim.config")
   local references = require("curvim.references")
   local multifile = require("curvim.multifile")
+  local project = require("curvim.project")
 
   -- Check CLI availability
   local ok, err = backend.check_cli()
@@ -87,15 +88,57 @@ function M.run(mode, prompt)
   local ctx = context.get_context(nil, mode == "agent")
 
   -- Expand @file references in prompt
-  local expanded_prompt, refs = references.expand(prompt, ctx.project_root)
+  local file_expanded_prompt, refs = references.expand(prompt, ctx.project_root)
   if #refs > 0 then
-    prompt = expanded_prompt
+    prompt = file_expanded_prompt
   end
 
   -- Include multi-file context if files are added
   local mf_context = multifile.build_context()
   if mf_context ~= "" then
     prompt = mf_context .. "\n\n" .. prompt
+  end
+
+  -- Include project-level instructions if available
+  local project_instructions = project.get_instructions(ctx.project_root)
+  if project_instructions and project_instructions ~= "" then
+    prompt = "Project Instructions:\n" .. project_instructions .. "\n\n---\n\n" .. prompt
+  end
+
+  -- Include debug context if in debug mode
+  if mode == "debug" then
+    local debug_context = {}
+    
+    -- Add diagnostics for current file
+    if ctx.file_path then
+      local buf = vim.fn.bufnr(ctx.file_path)
+      if buf ~= -1 then
+        local diagnostics = vim.diagnostic.get(buf)
+        if #diagnostics > 0 then
+          table.insert(debug_context, "Diagnostics (" .. #diagnostics .. "):")
+          for i, diag in ipairs(diagnostics) do
+            if i <= 10 then -- Limit to first 10
+              local severity = ({ "ERROR", "WARN", "INFO", "HINT" })[diag.severity] or "?"
+              table.insert(debug_context, string.format("  Line %d [%s]: %s", diag.lnum + 1, severity, diag.message))
+            end
+          end
+          if #diagnostics > 10 then
+            table.insert(debug_context, "  ... and " .. (#diagnostics - 10) .. " more")
+          end
+          table.insert(debug_context, "")
+        end
+      end
+    end
+    
+    -- Add buffer info
+    table.insert(debug_context, "File: " .. (ctx.file_path or "unnamed"))
+    table.insert(debug_context, "Filetype: " .. (ctx.file_type or "none"))
+    table.insert(debug_context, "Project: " .. ctx.project_root)
+    table.insert(debug_context, "")
+    
+    if #debug_context > 0 then
+      prompt = "Debug Context:\n" .. table.concat(debug_context, "\n") .. "\n---\n\n" .. prompt
+    end
   end
 
   -- Get existing session ID for continuity
@@ -108,6 +151,9 @@ function M.run(mode, prompt)
     ui.set_mode(mode)
   end
 
+  -- Set context for display in winbar
+  ui.set_context(ctx)
+
   -- Clear previous output and show thinking
   ui.clear()
   ui.set_thinking(true)
@@ -118,6 +164,7 @@ function M.run(mode, prompt)
     content = prompt,
     mode = mode,
   })
+  ui.increment_message_count()
 
   -- Show user prompt in UI
   local cfg = config.get()
@@ -127,13 +174,13 @@ function M.run(mode, prompt)
 
   -- Expand @mcp: references
   local mcp = require("curvim.mcp")
-  local expanded_prompt = mcp.expand_references(prompt)
+  prompt = mcp.expand_references(prompt)
 
   -- Create request
   ---@type CurvimRequest
   local request = {
     mode = mode,
-    prompt = expanded_prompt,
+    prompt = prompt,
     context = ctx,
   }
 
@@ -190,14 +237,20 @@ function M.run(mode, prompt)
         local tool_name = chunk.tool_name or "tool"
         tool_count = tool_count + 1
 
-        -- Only show if it's a different tool or first tool
-        if tool_name ~= last_tool then
-          if tool_count == 1 then
-            ui.append_line("")
-          end
-          ui.append_line("🔧 " .. tool_name)
-          last_tool = tool_name
+        -- Track tool with metadata
+        ui.add_tool_call(tool_name, chunk.tool_input)
+        
+        -- Update display with collapsible tool section
+        -- Remove old tool lines and re-render
+        if tool_count == 1 then
+          -- First tool - will be shown via render_tool_section
+          ui.append_line("") -- Spacer before tools
         end
+        
+        -- Refresh to show updated tool section
+        ui.refresh()
+        
+        last_tool = tool_name
       elseif chunk.type == "tool_result" then
         -- Skip showing tool results - too verbose
       elseif chunk.type == "file_edit" then
@@ -215,10 +268,7 @@ function M.run(mode, prompt)
         -- Store session ID for conversation continuity
         if chunk.session_id then
           session.set(ctx.project_root, chunk.session_id, cfg.backend)
-          -- Debug: show session capture (can remove later)
-          vim.schedule(function()
-            vim.notify("📎 Session: " .. chunk.session_id:sub(1, 8), vim.log.levels.INFO)
-          end)
+          config.debug("Session captured: %s", chunk.session_id:sub(1, 8))
         end
       elseif chunk.type == "done" then
         -- Ignore done marker, handled in on_complete
@@ -244,6 +294,7 @@ function M.run(mode, prompt)
         content = text_content,
         mode = mode,
       })
+      ui.increment_message_count()
 
       -- If agent mode and there are file edits, show review UI
       if mode == "agent" and #response.file_edits > 0 then
@@ -352,8 +403,10 @@ end
 function M.clear_history()
   local context = require("curvim.context")
   local session = require("curvim.session")
+  local ui = require("curvim.ui")
   local root = context.get_project_root()
   session.clear(root)
+  ui.reset_message_count()
   vim.notify("Curvim: Conversation cleared (new session)", vim.log.levels.INFO)
 end
 
@@ -381,3 +434,5 @@ function M.session_info()
 end
 
 return M
+
+

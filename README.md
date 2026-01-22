@@ -1,32 +1,27 @@
 # curvim.nvim
 
-Cursor Agent workflows in Neovim. Ask questions, plan changes, and let the AI agent propose edits—all within your favorite editor.
+**The AI pair programmer for Neovim users.** Get Cursor-style AI assistance without leaving your terminal.
 
 ![Neovim](https://img.shields.io/badge/Neovim-0.9+-57A143?style=flat-square&logo=neovim)
 ![Lua](https://img.shields.io/badge/Lua-2C2D72?style=flat-square&logo=lua)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
-## ✨ Features
+<!-- 
+TODO: Add demo GIF here
+![Demo](assets/demo.gif) 
+-->
 
-- **Three Modes**: Ask (Q&A), Plan (strategy), Agent (proposes edits)
-- **Streaming Output**: Real-time responses as the AI thinks
-- **Safe Editing**: Agent mode requires explicit review before any file changes
-- **Beautiful UI**: Right-side chat panel with mode indicator and easy switching
-- **Diff Review**: Built-in diff view for reviewing proposed changes file-by-file
-- **Context Aware**: Automatically includes current file, selection, and project root
-- **Async Everything**: Never blocks your editor
+## Why Curvim?
 
-## 📋 Requirements
+- **Stay in your flow** — No context switching to a separate IDE
+- **Safe by default** — AI changes require explicit approval via diff review
+- **Conversation memory** — Sessions persist across restarts
+- **Project-aware** — Reads `.curvim` or `.cursorrules` for custom instructions
 
-- Neovim ≥ 0.9.0 (0.10+ recommended)
-- Cursor CLI (`agent` command on PATH)
-- Active Cursor authentication
-
-## 📦 Installation
-
-### [lazy.nvim](https://github.com/folke/lazy.nvim)
+## Quick Start
 
 ```lua
+-- lazy.nvim
 {
   "yourusername/curvim.nvim",
   config = function()
@@ -34,201 +29,171 @@ Cursor Agent workflows in Neovim. Ask questions, plan changes, and let the AI ag
   end,
   keys = {
     { "<leader>cc", "<cmd>CurvimToggle<cr>", desc = "Toggle Curvim" },
-    { "<leader>ca", "<cmd>CurvimAsk<cr>", desc = "Curvim Ask" },
-    { "<leader>cp", "<cmd>CurvimPlan<cr>", desc = "Curvim Plan" },
-    { "<leader>cg", "<cmd>CurvimAgent<cr>", desc = "Curvim Agent" },
+    { "<leader>cf", "<cmd>CurvimFix<cr>", desc = "Fix error under cursor" },
   },
 }
 ```
 
-### [packer.nvim](https://github.com/wbthomason/packer.nvim)
+Then:
+1. Press `<leader>cc` to open the chat panel
+2. Type `/explain` to explain selected code, or just ask a question
+3. Use `<S-Tab>` to switch between Ask/Plan/Agent modes
 
-```lua
-use {
-  "yourusername/curvim.nvim",
-  config = function()
-    require("curvim").setup()
-  end
+## Features
+
+### Slash Commands
+
+Type these in the chat panel for quick actions:
+
+| Command | Description | Mode |
+|---------|-------------|------|
+| `/explain` | Explain the selected code | Ask |
+| `/fix` | Find and fix bugs | Agent |
+| `/test` | Generate unit tests | Agent |
+| `/refactor` | Refactor for better quality | Agent |
+| `/docs` | Add documentation | Agent |
+| `/optimize` | Optimize for performance | Agent |
+| `/review` | Code review | Ask |
+| `/help` | Show all commands | — |
+
+**Example:** `/fix make it handle null values`
+
+### Fix Errors Instantly
+
+```vim
+:CurvimFix
+```
+
+Grabs the diagnostic under your cursor and asks the AI to fix it. Bind to `<leader>cf` for quick access.
+
+### Project Configuration
+
+Create a `.curvim` or `curvim.json` in your project root:
+
+```json
+{
+  "instructions": "This is a TypeScript React project. Use functional components and hooks.",
+  "context_files": ["README.md", "tsconfig.json"]
 }
 ```
 
-### [vim-plug](https://github.com/junegunn/vim-plug)
+Or use Cursor's format — `.cursorrules` files are automatically read.
 
 ```vim
-Plug 'yourusername/curvim.nvim'
-lua require("curvim").setup()
+:CurvimInitProject      " Create a new project config
+:CurvimProject          " View current project config
 ```
 
-## 🚀 Quick Start
+### Three Modes
 
-1. Install the plugin
-2. Call `:CurvimToggle` or press `<leader>cc` to open the chat panel
-3. Type your question and press `<CR>` to send
-4. Use `<S-Tab>` to cycle between Ask/Plan/Agent modes
+| Mode | Icon | Purpose |
+|------|------|---------|
+| **Ask** | 󰘥 | Q&A, explanations, no file changes |
+| **Plan** | 󰙅 | See what AI would do before committing |
+| **Agent** | 󰚩 | Propose edits with review UI |
 
-## 🎮 Commands
+Press `<S-Tab>` in the chat panel to cycle modes.
 
-| Command | Description |
-|---------|-------------|
-| `:CurvimAsk [prompt]` | Ask a question (no edits) |
-| `:CurvimPlan [prompt]` | Plan changes (no edits) |
-| `:CurvimAgent [prompt]` | Agent mode (proposes edits with review) |
-| `:CurvimToggle` | Toggle the chat panel |
-| `:CurvimCancel` | Cancel running request |
-| `:CurvimClear` | Clear conversation history |
-| `:CurvimHealth` | Show health status |
+### File References
 
-## ⌨️ Keymaps
+Reference files in your prompts with `@`:
 
-### Global (configurable)
-
-| Key | Action |
-|-----|--------|
-| `<leader>cc` | Toggle chat panel |
-
-### Chat Panel
-
-| Key | Action |
-|-----|--------|
-| `<S-Tab>` | Cycle modes (Ask → Plan → Agent) |
-| `<CR>` | Send prompt |
-| `<C-c>` | Cancel running request |
-| `q` | Close panel |
+```
+@src/utils.ts refactor this to use async/await
+```
 
 ### Review UI
 
+Agent mode never applies changes automatically. You review each file:
+
 | Key | Action |
 |-----|--------|
-| `a` | Apply current file's changes |
-| `x` | Reject current file's changes |
-| `A` | Apply all pending changes |
-| `X` | Reject all pending changes |
+| `a` | Apply this file |
+| `x` | Reject this file |
+| `A` | Apply all |
+| `X` | Reject all |
 | `j/k` | Navigate files |
-| `<CR>` | View diff |
-| `q` | Close review UI |
 
-## 🎯 Modes Explained
+### Undo Changes
 
-### Ask Mode 󰘥
-
-Question and answer mode. Get explanations, understand code, ask anything. No file changes.
-
-```
-:CurvimAsk What does this function do?
+```vim
+:CurvimUndoLast         " Undo the most recent AI change
+:CurvimUndo             " Pick from undo history
 ```
 
-### Plan Mode 󰙅
+## Commands Reference
 
-Planning mode. See what the AI would do before committing. Useful for complex refactoring.
+| Command | Description |
+|---------|-------------|
+| `:CurvimToggle` | Toggle chat panel |
+| `:CurvimAsk [prompt]` | Ask a question |
+| `:CurvimPlan [prompt]` | Plan changes |
+| `:CurvimAgent [prompt]` | Agent mode with review |
+| `:CurvimFix` | Fix error under cursor |
+| `:CurvimAction` | Browse quick actions |
+| `:CurvimUndoLast` | Undo last AI change |
+| `:CurvimClear` | Clear conversation |
+| `:CurvimProject` | Show project config |
+| `:CurvimInitProject` | Create project config |
+| `:CurvimHealth` | Health check |
 
-```
-:CurvimPlan Refactor this module to use dependency injection
-```
-
-### Agent Mode 󰚩
-
-Full agent mode. The AI proposes concrete file edits shown in a review UI. Changes are **never** applied automatically.
-
-```
-:CurvimAgent Add unit tests for the UserService class
-```
-
-## ⚙️ Configuration
+## Configuration
 
 ```lua
 require("curvim").setup({
-  -- CLI configuration
+  debug = false,                    -- Enable debug logging
+  
   cli = {
-    command = "agent",           -- CLI command
-    args = {},                   -- Additional arguments
-    timeout = 120000,            -- Timeout in ms
-    output_format = "stream-json", -- "stream-json" or "json"
+    command = "agent",              -- CLI command
+    timeout = 300000,               -- 5 minutes
+    output_format = "stream-json",  -- "stream-json" or "json"
+    auto_approve_mcp = true,        -- Auto-approve MCP servers
+    force_tools = true,             -- Allow tools without confirmation
   },
   
-  -- UI configuration  
   ui = {
-    layout = "split",            -- "split" or "float"
-    split_width = 60,            -- Split panel width
-    split_position = "right",    -- "right" or "left"
-    float_width = 0.4,           -- Float width ratio
-    float_height = 0.8,          -- Float height ratio
-    border = "rounded",          -- Border style
-    icons = {
-      ask = "󰘥 ",
-      plan = "󰙅 ",
-      agent = "󰚩 ",
-      thinking = "󰔟 ",
-      error = " ",
-      success = " ",
-      pending = "󰦖 ",
-    },
+    layout = "split",               -- "split" or "float"
+    split_width = 60,
+    split_position = "right",
+    border = "rounded",
   },
   
-  -- Keymap configuration
   keymaps = {
-    toggle = "<leader>cc",       -- Toggle panel
-    cycle_mode = "<S-Tab>",      -- Cycle modes
-    send = "<CR>",               -- Send prompt
-    cancel = "<C-c>",            -- Cancel request
-    apply = "a",                 -- Apply change
-    reject = "x",                -- Reject change
-    apply_all = "A",             -- Apply all
-    reject_all = "X",            -- Reject all
+    toggle = "<leader>cc",
+    cycle_mode = "<S-Tab>",
+    send = "<CR>",
+    cancel = "<C-c>",
   },
-  
-  -- Model override (optional)
-  model = nil,                   -- Uses CLI default
 })
 ```
 
-## 🔒 Safety
+## Requirements
 
-Curvim prioritizes safety:
+- Neovim ≥ 0.9.0 (0.10+ recommended)
+- [Cursor CLI](https://cursor.sh) (`agent` command)
+- Active Cursor authentication
 
-- **No automatic file writes**: Agent mode always opens review UI
-- **Per-file approval**: Accept or reject changes individually
-- **Diff preview**: See exactly what will change before applying
-- **Easy rollback**: Rejected changes are simply discarded
-- **Async operation**: Never blocks your editor
+## Telescope Integration
 
-## 🔧 API
+If you have Telescope installed:
 
-```lua
-local curvim = require("curvim")
-
--- Setup
-curvim.setup({...})
-
--- Run modes
-curvim.ask("How does this work?")
-curvim.plan("Refactor to use async/await")
-curvim.agent("Add error handling")
-
--- UI control
-curvim.toggle()
-curvim.open("agent")
-curvim.close()
-
--- Request control
-curvim.cancel()
-curvim.clear_history()
-
--- Health check
-local health = curvim.health()
+```vim
+:Telescope curvim sessions    " Browse saved sessions
+:Telescope curvim actions     " Browse quick actions  
+:Telescope curvim history     " Browse conversation history
+:Telescope curvim references  " Pick file to reference
 ```
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### CLI not found
 
-Make sure `agent` is on your PATH:
-
 ```bash
-which agent
-agent --version
+which agent        # Check if agent is on PATH
+agent --version    # Verify it works
 ```
 
-Or configure the full path:
+Or specify the full path:
 
 ```lua
 require("curvim").setup({
@@ -238,26 +203,14 @@ require("curvim").setup({
 
 ### Authentication errors
 
-Sign in to Cursor IDE first, then try again.
+Open Cursor IDE and sign in, then try again.
 
-### No streaming
+## License
 
-Fall back to JSON mode:
-
-```lua
-require("curvim").setup({
-  cli = { output_format = "json" }
-})
-```
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
-## 🤝 Contributing
-
-Contributions welcome! Please read the contributing guidelines first.
+MIT — see [LICENSE](LICENSE)
 
 ---
 
-Made with 󰚩 for the Neovim community
+**[Report Issues](https://github.com/yourusername/curvim.nvim/issues)** · **[Contribute](CONTRIBUTING.md)**
+
+
