@@ -1,30 +1,30 @@
----Backend Interface for Curvim
+---Backend Interface for Aide
 ---Defines the protocol that any AI agent backend must implement
 
----@class CurvimBackend
+---@class AideBackend
 ---@field name string Display name of the backend
 ---@field command string CLI command to execute
 ---@field supports_streaming boolean Whether backend supports streaming output
 ---@field supports_resume boolean Whether backend supports session resume
 
----@class CurvimBackendModule
+---@class AideBackendModule
 ---@field name string
 ---@field check fun(): boolean, string? Check if backend is available, returns (ok, error_msg)
 ---@field get_version fun(): string? Get backend version string
----@field build_command fun(config: CurvimConfig, request: CurvimRequest): string, string[] Build command and args
----@field parse_line fun(line: string): CurvimChunk? Parse a line of output into a chunk
+---@field build_command fun(config: AideConfig, request: AideRequest): string, string[] Build command and args
+---@field parse_line fun(line: string): AideChunk? Parse a line of output into a chunk
 ---@field supports_streaming boolean
 ---@field supports_resume boolean
 ---@field get_session_id fun(data: table): string? Extract session ID from parsed data
 
 local M = {}
 
----@type table<string, CurvimBackendModule>
+---@type table<string, AideBackendModule>
 M.backends = {}
 
 ---Register a backend
 ---@param name string
----@param backend CurvimBackendModule
+---@param backend AideBackendModule
 function M.register(name, backend)
   -- Validate required fields
   assert(backend.name, "Backend must have a name")
@@ -37,7 +37,7 @@ end
 
 ---Get a registered backend
 ---@param name string
----@return CurvimBackendModule?
+---@return AideBackendModule?
 function M.get(name)
   return M.backends[name]
 end
@@ -66,7 +66,7 @@ end
 
 ---Create a base chunk structure
 ---@param chunk_type string
----@return CurvimChunk
+---@return AideChunk
 function M.create_chunk(chunk_type)
   return { type = chunk_type }
 end

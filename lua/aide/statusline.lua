@@ -1,13 +1,13 @@
----Statusline components for Curvim
+---Statusline components for Aide
 ---Provides functions for integration with lualine, heirline, etc.
 
 local M = {}
 
 ---@type table Mode icons and labels
 local MODE_INFO = {
-  ask = { icon = "󰘥", label = "Ask", color = "CurvimModeAsk" },
-  plan = { icon = "󰙅", label = "Plan", color = "CurvimModePlan" },
-  agent = { icon = "󰚩", label = "Agent", color = "CurvimModeAgent" },
+  ask = { icon = "󰘥", label = "Ask", color = "AideModeAsk" },
+  plan = { icon = "󰙅", label = "Plan", color = "AideModePlan" },
+  agent = { icon = "󰚩", label = "Agent", color = "AideModeAgent" },
 }
 
 ---@type table Status icons
@@ -21,7 +21,7 @@ local STATUS_ICONS = {
 ---Get current mode with icon
 ---@return string
 function M.mode()
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   local info = MODE_INFO[ui.current_mode] or MODE_INFO.ask
   return info.icon .. " " .. info.label
 end
@@ -29,7 +29,7 @@ end
 ---Get current mode icon only
 ---@return string
 function M.mode_icon()
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   local info = MODE_INFO[ui.current_mode] or MODE_INFO.ask
   return info.icon
 end
@@ -37,7 +37,7 @@ end
 ---Get current mode label only
 ---@return string
 function M.mode_label()
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   local info = MODE_INFO[ui.current_mode] or MODE_INFO.ask
   return info.label
 end
@@ -45,8 +45,8 @@ end
 ---Get current status icon
 ---@return string
 function M.status()
-  local backend = require("curvim.backend")
-  local ui = require("curvim.ui")
+  local backend = require("aide.backend")
+  local ui = require("aide.ui")
 
   if backend.is_running() then
     return STATUS_ICONS.thinking
@@ -56,19 +56,19 @@ function M.status()
   return ""
 end
 
----Check if curvim is active (panel open or request running)
+---Check if aide is active (panel open or request running)
 ---@return boolean
 function M.is_active()
-  local backend = require("curvim.backend")
-  local ui = require("curvim.ui")
+  local backend = require("aide.backend")
+  local ui = require("aide.ui")
   return ui.is_open() or backend.is_running()
 end
 
 ---Get session info string
 ---@return string
 function M.session()
-  local context = require("curvim.context")
-  local session = require("curvim.session")
+  local context = require("aide.context")
+  local session = require("aide.session")
 
   local root = context.get_project_root()
   local session_id = session.get(root)
@@ -84,8 +84,8 @@ end
 ---Get conversation count for current project
 ---@return string
 function M.conversation_count()
-  local context = require("curvim.context")
-  local session = require("curvim.session")
+  local context = require("aide.context")
+  local session = require("aide.session")
 
   local root = context.get_project_root()
   local count = session.get_conversation_count(root)
@@ -144,7 +144,7 @@ end
 ---Get highlight group for current mode
 ---@return string
 function M.mode_highlight()
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   local info = MODE_INFO[ui.current_mode] or MODE_INFO.ask
   return info.color
 end

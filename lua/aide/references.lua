@@ -1,4 +1,4 @@
----@ File References for Curvim
+---@ File References for Aide
 ---Parses @path and #path syntax and expands to file contents
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
@@ -6,7 +6,7 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
----@class CurvimReference
+---@class AideReference
 ---@field type "file"|"directory"|"glob"|"symbol"|"url"
 ---@field path string Original reference path
 ---@field resolved string? Resolved absolute path
@@ -236,7 +236,7 @@ end
 ---Parse a single reference
 ---@param ref_str string Reference string (without @)
 ---@param project_root string
----@return CurvimReference
+---@return AideReference
 function M.parse_reference(ref_str, project_root)
   local ref = {
     type = "file",
@@ -356,10 +356,10 @@ end
 ---@param prompt string
 ---@param project_root? string
 ---@return string Expanded prompt
----@return CurvimReference[] Parsed references
+---@return AideReference[] Parsed references
 function M.expand(prompt, project_root)
   if not project_root then
-    local context = require("curvim.context")
+    local context = require("aide.context")
     project_root = context.get_project_root()
   end
 
@@ -421,7 +421,7 @@ end
 ---@return string[]
 function M.complete(prefix, project_root)
   if not project_root then
-    local context = require("curvim.context")
+    local context = require("aide.context")
     project_root = context.get_project_root()
   end
 

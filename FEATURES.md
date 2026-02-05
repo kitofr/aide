@@ -1,6 +1,6 @@
-# Curvim Features
+# Aide Features
 
-A comprehensive overview of all features available in Curvim.
+A comprehensive overview of all features available in Aide.
 
 ---
 
@@ -12,21 +12,21 @@ Cycle through modes with `<S-Tab>` in the chat panel: **Agent → Plan → Ask �
 Full agent mode where AI proposes concrete file edits. Changes are **never** applied automatically — they go through a review UI first.
 
 ```vim
-:CurvimAgent Add unit tests for the UserService class
+:AideAgent Add unit tests for the UserService class
 ```
 
 ### Plan Mode (󰙅)
 See what the AI would do before committing. Great for complex refactoring planning.
 
 ```vim
-:CurvimPlan Refactor this module to use async/await
+:AidePlan Refactor this module to use async/await
 ```
 
 ### Ask Mode (󰘥)
 Question and answer mode for getting explanations without modifying any files.
 
 ```vim
-:CurvimAsk What does this function do?
+:AideAsk What does this function do?
 ```
 
 ### Debug Mode ()
@@ -69,12 +69,12 @@ Type these in the chat panel for quick actions:
 Instantly fix the diagnostic error at your cursor position:
 
 ```vim
-:CurvimFix
+:AideFix
 ```
 
 Recommended keybinding:
 ```lua
-vim.keymap.set("n", "<leader>cf", "<cmd>CurvimFix<cr>")
+vim.keymap.set("n", "<leader>cf", "<cmd>AideFix<cr>")
 ```
 
 ### Action Picker
@@ -82,7 +82,7 @@ vim.keymap.set("n", "<leader>cf", "<cmd>CurvimFix<cr>")
 Browse all available quick actions:
 
 ```vim
-:CurvimAction
+:AideAction
 ```
 
 Built-in actions include:
@@ -121,11 +121,11 @@ Supports:
 Add multiple files to the context for complex tasks:
 
 ```vim
-:CurvimContext add src/api.ts
-:CurvimContext add src/types.ts
-:CurvimContext show          " View current context
-:CurvimContext buffers       " Add all open buffers
-:CurvimContext clear         " Clear context
+:AideContext add src/api.ts
+:AideContext add src/types.ts
+:AideContext show          " View current context
+:AideContext buffers       " Add all open buffers
+:AideContext clear         " Clear context
 ```
 
 ---
@@ -162,7 +162,7 @@ When Agent mode proposes changes, a review UI opens automatically.
 Instantly revert the most recent AI change:
 
 ```vim
-:CurvimUndoLast
+:AideUndoLast
 ```
 
 ### Undo Picker
@@ -170,7 +170,7 @@ Instantly revert the most recent AI change:
 Browse and select from undo history:
 
 ```vim
-:CurvimUndo
+:AideUndo
 ```
 
 The undo stack **persists across Neovim restarts**.
@@ -183,8 +183,8 @@ Create project-specific instructions that are included in every prompt.
 
 ### Supported Files
 
-- `.curvim` — Plain text or JSON
-- `curvim.json` — JSON format
+- `.aide` — Plain text or JSON
+- `aide.json` — JSON format
 - `.cursorrules` — Cursor compatibility
 
 ### JSON Format
@@ -200,7 +200,7 @@ Create project-specific instructions that are included in every prompt.
 ### Plain Text Format
 
 ```
-# .curvim
+# .aide
 You are working on a Neovim plugin written in Lua.
 Follow Neovim API conventions and use LuaCATS annotations.
 ```
@@ -208,9 +208,9 @@ Follow Neovim API conventions and use LuaCATS annotations.
 ### Commands
 
 ```vim
-:CurvimInitProject         " Create a new project config
-:CurvimInitProject text    " Create plain text format
-:CurvimProject             " View current project config
+:AideInitProject         " Create a new project config
+:AideInitProject text    " Create plain text format
+:AideProject             " View current project config
 ```
 
 ---
@@ -226,8 +226,8 @@ Follow Neovim API conventions and use LuaCATS annotations.
 ### Commands
 
 ```vim
-:CurvimClear               " Clear conversation history
-:CurvimDebug               " Debug session state
+:AideClear               " Clear conversation history
+:AideDebug               " Debug session state
 ```
 
 ---
@@ -237,9 +237,9 @@ Follow Neovim API conventions and use LuaCATS annotations.
 Use MCP servers configured in Cursor:
 
 ```vim
-:CurvimMCP                 " List configured servers
-:CurvimMCP!                " Open Telescope picker
-:CurvimResources           " Browse MCP resources
+:AideMCP                 " List configured servers
+:AideMCP!                " Open Telescope picker
+:AideResources           " Browse MCP resources
 ```
 
 Reference in prompts:
@@ -336,22 +336,22 @@ The tool count is also shown in the winbar.
 If Telescope is installed:
 
 ```vim
-:Telescope curvim sessions    " Browse saved sessions
-:Telescope curvim actions     " Browse quick actions
-:Telescope curvim history     " Browse conversation history
-:Telescope curvim references  " Pick file to reference
+:Telescope aide sessions    " Browse saved sessions
+:Telescope aide actions     " Browse quick actions
+:Telescope aide history     " Browse conversation history
+:Telescope aide references  " Pick file to reference
 ```
 
 Or use the extension:
 ```lua
-require("telescope").load_extension("curvim")
+require("telescope").load_extension("aide")
 ```
 
 ---
 
 ## Statusline Integration
 
-Add Curvim status to your statusline:
+Add Aide status to your statusline:
 
 ### Lualine
 
@@ -359,7 +359,7 @@ Add Curvim status to your statusline:
 require("lualine").setup({
   sections = {
     lualine_x = {
-      require("curvim.statusline").lualine(),
+      require("aide.statusline").lualine(),
     },
   },
 })
@@ -368,13 +368,13 @@ require("lualine").setup({
 ### Heirline
 
 ```lua
-local curvim_component = require("curvim.statusline").heirline()
+local aide_component = require("aide.statusline").heirline()
 ```
 
 ### Manual
 
 ```lua
-local statusline = require("curvim.statusline")
+local statusline = require("aide.statusline")
 statusline.mode()              -- "󰚩 Agent"
 statusline.status()            -- "󰔟" (thinking) or ""
 statusline.session()           -- "󰆓 abc123"
@@ -388,7 +388,7 @@ statusline.is_active()         -- true/false
 Virtual text hints and inline code actions:
 
 ```vim
-:CurvimAction               " Show action menu for selection
+:AideAction               " Show action menu for selection
 ```
 
 When diagnostics are present, inline hints can show "Fix with AI" suggestions.
@@ -400,8 +400,8 @@ When diagnostics are present, inline hints can show "Fix with AI" suggestions.
 Verify your installation:
 
 ```vim
-:checkhealth curvim
-:CurvimHealth               " Quick status
+:checkhealth aide
+:AideHealth               " Quick status
 ```
 
 Checks:
@@ -416,7 +416,7 @@ Checks:
 ## Configuration Options
 
 ```lua
-require("curvim").setup({
+require("aide").setup({
   -- Debug mode
   debug = false,
   
@@ -472,53 +472,53 @@ require("curvim").setup({
 
 | Command | Description |
 |---------|-------------|
-| `:CurvimToggle` | Toggle chat panel |
-| `:CurvimAsk [prompt]` | Ask a question |
-| `:CurvimPlan [prompt]` | Plan changes |
-| `:CurvimAgent [prompt]` | Agent mode with review |
-| `:CurvimFix` | Fix error under cursor |
-| `:CurvimAction [name]` | Run a quick action |
-| `:CurvimUndo` | Browse undo history |
-| `:CurvimUndoLast` | Undo last AI change |
-| `:CurvimClear` | Clear conversation |
-| `:CurvimCancel` | Cancel running request |
-| `:CurvimContext [cmd]` | Manage file context |
-| `:CurvimProject` | Show project config |
-| `:CurvimInitProject` | Create project config |
-| `:CurvimMCP` | List MCP servers |
-| `:CurvimResources` | Browse MCP resources |
-| `:CurvimSessions` | Browse sessions (Telescope) |
-| `:CurvimHistory` | Browse history (Telescope) |
-| `:CurvimReferences` | Pick file reference (Telescope) |
-| `:CurvimActions` | Browse actions (Telescope) |
-| `:CurvimHealth` | Health check |
-| `:CurvimDebug` | Debug session state |
-| `:CurvimReview` | Open review UI |
+| `:AideToggle` | Toggle chat panel |
+| `:AideAsk [prompt]` | Ask a question |
+| `:AidePlan [prompt]` | Plan changes |
+| `:AideAgent [prompt]` | Agent mode with review |
+| `:AideFix` | Fix error under cursor |
+| `:AideAction [name]` | Run a quick action |
+| `:AideUndo` | Browse undo history |
+| `:AideUndoLast` | Undo last AI change |
+| `:AideClear` | Clear conversation |
+| `:AideCancel` | Cancel running request |
+| `:AideContext [cmd]` | Manage file context |
+| `:AideProject` | Show project config |
+| `:AideInitProject` | Create project config |
+| `:AideMCP` | List MCP servers |
+| `:AideResources` | Browse MCP resources |
+| `:AideSessions` | Browse sessions (Telescope) |
+| `:AideHistory` | Browse history (Telescope) |
+| `:AideReferences` | Pick file reference (Telescope) |
+| `:AideActions` | Browse actions (Telescope) |
+| `:AideHealth` | Health check |
+| `:AideDebug` | Debug session state |
+| `:AideReview` | Open review UI |
 
 ---
 
 ## API
 
 ```lua
-local curvim = require("curvim")
+local aide = require("aide")
 
 -- Run modes
-curvim.ask("How does this work?")
-curvim.plan("Refactor to use async")
-curvim.agent("Add error handling")
-curvim.run("agent", "Custom prompt")
+aide.ask("How does this work?")
+aide.plan("Refactor to use async")
+aide.agent("Add error handling")
+aide.run("agent", "Custom prompt")
 
 -- UI control
-curvim.toggle()
-curvim.open("agent")
-curvim.close()
+aide.toggle()
+aide.open("agent")
+aide.close()
 
 -- Request control
-curvim.cancel()
-curvim.clear_history()
+aide.cancel()
+aide.clear_history()
 
 -- Info
-curvim.health()
-curvim.session_info()
-curvim.list_backends()
+aide.health()
+aide.session_info()
+aide.list_backends()
 ```

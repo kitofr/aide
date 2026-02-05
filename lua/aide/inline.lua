@@ -1,10 +1,10 @@
----Inline Code Actions for Curvim
+---Inline Code Actions for Aide
 ---Provides virtual text hints and code actions in the buffer
 
 local M = {}
 
 ---@type number Namespace for virtual text
-M.ns = vim.api.nvim_create_namespace("curvim_inline")
+M.ns = vim.api.nvim_create_namespace("aide_inline")
 
 ---@type table<number, table[]> Buffer ID to virtual text data
 M.virtual_texts = {}
@@ -12,7 +12,7 @@ M.virtual_texts = {}
 ---@type boolean Whether inline hints are enabled
 M.enabled = false
 
----@class CurvimInlineHint
+---@class AideInlineHint
 ---@field line number 0-indexed line number
 ---@field text string Hint text
 ---@field hl string Highlight group
@@ -32,15 +32,15 @@ function M.setup_highlights()
     end
   end
 
-  hl("CurvimInlineHint", { link = "Comment" })
-  hl("CurvimInlineAction", { link = "DiagnosticInfo" })
-  hl("CurvimInlineError", { link = "DiagnosticError" })
-  hl("CurvimInlineSuggestion", { link = "DiagnosticOk" })
+  hl("AideInlineHint", { link = "Comment" })
+  hl("AideInlineAction", { link = "DiagnosticInfo" })
+  hl("AideInlineError", { link = "DiagnosticError" })
+  hl("AideInlineSuggestion", { link = "DiagnosticOk" })
 end
 
 ---Setup autocommands
 function M.setup_autocmds()
-  local group = vim.api.nvim_create_augroup("CurvimInline", { clear = true })
+  local group = vim.api.nvim_create_augroup("AideInline", { clear = true })
 
   -- Clear virtual text when buffer is modified
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
@@ -66,7 +66,7 @@ end
 ---@param hl? string Highlight group
 ---@return number Extmark ID
 function M.add_hint(buf, line, text, hl)
-  hl = hl or "CurvimInlineHint"
+  hl = hl or "AideInlineHint"
 
   local id = vim.api.nvim_buf_set_extmark(buf, M.ns, line, 0, {
     virt_text = { { "  " .. text, hl } },
@@ -90,7 +90,7 @@ end
 ---@param callback fun() Action callback
 function M.add_action(buf, line, action_name, callback)
   local id = vim.api.nvim_buf_set_extmark(buf, M.ns, line, 0, {
-    virt_text = { { "  󰌵 " .. action_name, "CurvimInlineAction" } },
+    virt_text = { { "  󰌵 " .. action_name, "AideInlineAction" } },
     virt_text_pos = "eol",
     hl_mode = "combine",
   })
@@ -127,7 +127,7 @@ function M.run_action(buf, line)
 
   local texts = M.virtual_texts[buf]
   if not texts then
-    vim.notify("Curvim: No inline actions on this line", vim.log.levels.INFO)
+    vim.notify("Aide: No inline actions on this line", vim.log.levels.INFO)
     return
   end
 
@@ -139,7 +139,7 @@ function M.run_action(buf, line)
     end
   end
 
-  vim.notify("Curvim: No inline action on this line", vim.log.levels.INFO)
+  vim.notify("Aide: No inline action on this line", vim.log.levels.INFO)
 end
 
 ---Show quick actions menu for current line
@@ -148,10 +148,10 @@ function M.show_actions_menu()
   local line = vim.api.nvim_win_get_cursor(0)[1] - 1
 
   -- Get selection if in visual mode
-  local context = require("curvim.context")
+  local context = require("aide.context")
   local selection = context.get_visual_selection()
 
-  local actions_mod = require("curvim.actions")
+  local actions_mod = require("aide.actions")
   local action_list = actions_mod.list()
 
   local items = {}
@@ -164,7 +164,7 @@ function M.show_actions_menu()
   end
 
   vim.ui.select(items, {
-    prompt = "Curvim Action:",
+    prompt = "Aide Action:",
   }, function(choice)
     if choice then
       local key = lookup[choice]
@@ -201,7 +201,7 @@ function M.show_suggestion(buf, start_line, end_line, suggestion)
   })
 
   -- Add accept/reject hints
-  M.add_hint(buf, end_line, "[a]ccept [r]eject", "CurvimInlineHint")
+  M.add_hint(buf, end_line, "[a]ccept [r]eject", "AideInlineHint")
 
   -- Store for accept/reject
   M.pending_suggestion = {
@@ -215,7 +215,7 @@ end
 ---Accept pending suggestion
 function M.accept_suggestion()
   if not M.pending_suggestion then
-    vim.notify("Curvim: No pending suggestion", vim.log.levels.INFO)
+    vim.notify("Aide: No pending suggestion", vim.log.levels.INFO)
     return
   end
 
@@ -223,7 +223,7 @@ function M.accept_suggestion()
   local lines = vim.split(s.suggestion, "\n")
 
   -- Store original for undo
-  local undo = require("curvim.undo")
+  local undo = require("aide.undo")
   local original = vim.api.nvim_buf_get_lines(s.buf, s.start_line, s.end_line + 1, false)
   local file_path = vim.api.nvim_buf_get_name(s.buf)
 
@@ -241,13 +241,13 @@ function M.accept_suggestion()
   M.clear(s.buf)
   M.pending_suggestion = nil
 
-  vim.notify("Curvim: Suggestion applied", vim.log.levels.INFO)
+  vim.notify("Aide: Suggestion applied", vim.log.levels.INFO)
 end
 
 ---Reject pending suggestion
 function M.reject_suggestion()
   if not M.pending_suggestion then
-    vim.notify("Curvim: No pending suggestion", vim.log.levels.INFO)
+    vim.notify("Aide: No pending suggestion", vim.log.levels.INFO)
     return
   end
 
@@ -255,7 +255,7 @@ function M.reject_suggestion()
   M.clear(s.buf)
   M.pending_suggestion = nil
 
-  vim.notify("Curvim: Suggestion rejected", vim.log.levels.INFO)
+  vim.notify("Aide: Suggestion rejected", vim.log.levels.INFO)
 end
 
 ---Add LSP-style code action indicators based on diagnostics
@@ -268,15 +268,15 @@ function M.add_diagnostic_hints()
   for _, diag in ipairs(diagnostics) do
     if diag.severity == vim.diagnostic.severity.ERROR then
       M.add_action(buf, diag.lnum, "Fix with AI", function()
-        local actions = require("curvim.actions")
+        local actions = require("aide.actions")
         local line_text = vim.api.nvim_buf_get_lines(buf, diag.lnum, diag.lnum + 1, false)[1]
         local prompt = string.format(
           "Fix this error: %s\n\nCode:\n```\n%s\n```",
           diag.message,
           line_text
         )
-        local curvim = require("curvim")
-        curvim.run("agent", prompt)
+        local aide = require("aide")
+        aide.run("agent", prompt)
       end)
     end
   end
@@ -288,10 +288,10 @@ function M.toggle()
 
   if M.enabled then
     M.add_diagnostic_hints()
-    vim.notify("Curvim: Inline hints enabled", vim.log.levels.INFO)
+    vim.notify("Aide: Inline hints enabled", vim.log.levels.INFO)
   else
     M.clear()
-    vim.notify("Curvim: Inline hints disabled", vim.log.levels.INFO)
+    vim.notify("Aide: Inline hints disabled", vim.log.levels.INFO)
   end
 end
 
@@ -305,7 +305,7 @@ function M.setup_keymaps(opts)
   vim.keymap.set("n", prefix .. "a", M.show_actions_menu, {
     noremap = true,
     silent = true,
-    desc = "Curvim: Inline actions menu",
+    desc = "Aide: Inline actions menu",
   })
 
   vim.keymap.set("v", prefix .. "a", function()
@@ -315,28 +315,28 @@ function M.setup_keymaps(opts)
   end, {
     noremap = true,
     silent = true,
-    desc = "Curvim: Inline actions menu",
+    desc = "Aide: Inline actions menu",
   })
 
   -- Accept suggestion
   vim.keymap.set("n", prefix .. "y", M.accept_suggestion, {
     noremap = true,
     silent = true,
-    desc = "Curvim: Accept suggestion",
+    desc = "Aide: Accept suggestion",
   })
 
   -- Reject suggestion
   vim.keymap.set("n", prefix .. "n", M.reject_suggestion, {
     noremap = true,
     silent = true,
-    desc = "Curvim: Reject suggestion",
+    desc = "Aide: Reject suggestion",
   })
 
   -- Toggle inline hints
   vim.keymap.set("n", prefix .. "h", M.toggle, {
     noremap = true,
     silent = true,
-    desc = "Curvim: Toggle inline hints",
+    desc = "Aide: Toggle inline hints",
   })
 end
 

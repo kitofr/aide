@@ -1,4 +1,4 @@
----Multi-file Context Manager for Curvim
+---Multi-file Context Manager for Aide
 ---Manages multiple files as context for AI requests
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
@@ -6,7 +6,7 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
----@class CurvimFileContext
+---@class AideFileContext
 ---@field path string Absolute file path
 ---@field relative string Relative path from project root
 ---@field content string? File content (lazy loaded)
@@ -15,7 +15,7 @@ local M = {}
 ---@field size number? File size in bytes
 ---@field added_at number Timestamp when added
 
----@type CurvimFileContext[]
+---@type AideFileContext[]
 M.files = {}
 
 ---@type string? Current project root
@@ -48,7 +48,7 @@ local function get_project_root()
     return M.project_root
   end
 
-  local context = require("curvim.context")
+  local context = require("aide.context")
   M.project_root = context.get_project_root()
   return M.project_root
 end
@@ -215,7 +215,7 @@ function M.clear()
 end
 
 ---Get list of files in context
----@return CurvimFileContext[]
+---@return AideFileContext[]
 function M.list()
   return M.files
 end
@@ -244,7 +244,7 @@ function M.has(path)
 end
 
 ---Get file content (lazy loads)
----@param file CurvimFileContext
+---@param file AideFileContext
 ---@return string?
 local function get_content(file)
   if file.content then
@@ -329,7 +329,7 @@ function M.pick_remove()
   local files = M.list()
 
   if #files == 0 then
-    vim.notify("Curvim: No files in context", vim.log.levels.INFO)
+    vim.notify("Aide: No files in context", vim.log.levels.INFO)
     return
   end
 
@@ -347,7 +347,7 @@ function M.pick_remove()
   }, function(choice)
     if choice then
       M.remove(lookup[choice])
-      vim.notify("Curvim: Removed " .. choice .. " from context", vim.log.levels.INFO)
+      vim.notify("Aide: Removed " .. choice .. " from context", vim.log.levels.INFO)
     end
   end)
 end
@@ -357,12 +357,12 @@ function M.show()
   local summary = M.summary()
 
   if summary.file_count == 0 then
-    vim.notify("Curvim: No files in context", vim.log.levels.INFO)
+    vim.notify("Aide: No files in context", vim.log.levels.INFO)
     return
   end
 
   local lines = {
-    "Curvim Multi-file Context",
+    "Aide Multi-file Context",
     string.rep("─", 40),
     string.format("Files: %d | Lines: %d | Size: %.1fKB",
       summary.file_count,
@@ -413,9 +413,9 @@ function M.show()
       if input and input ~= "" then
         local ok, err = M.add(input)
         if ok then
-          vim.notify("Curvim: Added " .. input, vim.log.levels.INFO)
+          vim.notify("Aide: Added " .. input, vim.log.levels.INFO)
         else
-          vim.notify("Curvim: " .. (err or "Failed"), vim.log.levels.ERROR)
+          vim.notify("Aide: " .. (err or "Failed"), vim.log.levels.ERROR)
         end
       end
     end)
@@ -429,7 +429,7 @@ function M.show()
   vim.keymap.set("n", "c", function()
     M.clear()
     vim.api.nvim_win_close(win, true)
-    vim.notify("Curvim: Context cleared", vim.log.levels.INFO)
+    vim.notify("Aide: Context cleared", vim.log.levels.INFO)
   end, opts)
 end
 

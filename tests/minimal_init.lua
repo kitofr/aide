@@ -18,8 +18,8 @@ end
 -- Add plenary to runtimepath
 vim.opt.rtp:append(plenary_dir)
 
--- Add curvim to runtimepath
+-- Add aide to runtimepath
 vim.opt.rtp:append(".")
 
 -- Load plugin
-vim.cmd([[runtime plugin/curvim.lua]])
+vim.cmd([[runtime plugin/aide.lua]])

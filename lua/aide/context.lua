@@ -1,4 +1,4 @@
----Context extraction for Curvim
+---Context extraction for Aide
 ---Handles project root detection, buffer context, and selection extraction
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
@@ -6,14 +6,14 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
----@class CurvimContext
+---@class AideContext
 ---@field project_root string
 ---@field file_path? string
 ---@field file_type? string
----@field selection? CurvimSelection
+---@field selection? AideSelection
 ---@field buffer_content? string
 
----@class CurvimSelection
+---@class AideSelection
 ---@field start_line number
 ---@field end_line number
 ---@field start_col number
@@ -71,7 +71,7 @@ function M.get_project_root(buf)
 end
 
 ---Get visual selection text
----@return CurvimSelection?
+---@return AideSelection?
 function M.get_visual_selection()
   local mode = vim.fn.mode()
 
@@ -123,7 +123,7 @@ end
 ---Get current buffer context
 ---@param buf? number Buffer number (defaults to current buffer)
 ---@param include_content? boolean Include full buffer content
----@return CurvimContext
+---@return AideContext
 function M.get_context(buf, include_content)
   buf = buf or vim.api.nvim_get_current_buf()
 

@@ -1,4 +1,4 @@
----Telescope integration for Curvim
+---Telescope integration for Aide
 ---Provides pickers for sessions, actions, and history
 
 local M = {}
@@ -14,7 +14,7 @@ end
 ---@param opts? table Telescope options
 function M.sessions(opts)
   if not has_telescope() then
-    vim.notify("Curvim: Telescope not installed", vim.log.levels.WARN)
+    vim.notify("Aide: Telescope not installed", vim.log.levels.WARN)
     return
   end
 
@@ -27,11 +27,11 @@ function M.sessions(opts)
   local action_state = require("telescope.actions.state")
   local entry_display = require("telescope.pickers.entry_display")
 
-  local session = require("curvim.session")
+  local session = require("aide.session")
   local sessions = session.list()
 
   if #sessions == 0 then
-    vim.notify("Curvim: No saved sessions", vim.log.levels.INFO)
+    vim.notify("Aide: No saved sessions", vim.log.levels.INFO)
     return
   end
 
@@ -70,7 +70,7 @@ function M.sessions(opts)
 
   pickers
     .new(opts, {
-      prompt_title = "Curvim Sessions",
+      prompt_title = "Aide Sessions",
       finder = finders.new_table({
         results = sessions,
         entry_maker = function(entry)
@@ -94,11 +94,11 @@ function M.sessions(opts)
           actions.close(prompt_bufnr)
           local selection = action_state.get_selected_entry()
           if selection then
-            -- Change to project directory and open curvim
+            -- Change to project directory and open aide
             vim.cmd("cd " .. selection.project_root)
-            local curvim = require("curvim")
-            curvim.toggle()
-            vim.notify("Curvim: Resumed session for " .. selection.project_name, vim.log.levels.INFO)
+            local aide = require("aide")
+            aide.toggle()
+            vim.notify("Aide: Resumed session for " .. selection.project_name, vim.log.levels.INFO)
           end
         end)
 
@@ -107,7 +107,7 @@ function M.sessions(opts)
           local selection = action_state.get_selected_entry()
           if selection then
             session.clear(selection.project_root)
-            vim.notify("Curvim: Deleted session for " .. selection.project_name, vim.log.levels.INFO)
+            vim.notify("Aide: Deleted session for " .. selection.project_name, vim.log.levels.INFO)
             -- Refresh picker
             M.sessions(opts)
           end
@@ -123,7 +123,7 @@ end
 ---@param opts? table Telescope options
 function M.actions(opts)
   if not has_telescope() then
-    vim.notify("Curvim: Telescope not installed", vim.log.levels.WARN)
+    vim.notify("Aide: Telescope not installed", vim.log.levels.WARN)
     return
   end
 
@@ -136,8 +136,8 @@ function M.actions(opts)
   local action_state = require("telescope.actions.state")
   local entry_display = require("telescope.pickers.entry_display")
 
-  local curvim_actions = require("curvim.actions")
-  local action_list = curvim_actions.list()
+  local aide_actions = require("aide.actions")
+  local action_list = aide_actions.list()
 
   local displayer = entry_display.create({
     separator = " ",
@@ -166,7 +166,7 @@ function M.actions(opts)
 
   pickers
     .new(opts, {
-      prompt_title = "Curvim Actions",
+      prompt_title = "Aide Actions",
       finder = finders.new_table({
         results = action_list,
         entry_maker = function(entry)
@@ -188,7 +188,7 @@ function M.actions(opts)
           actions_mod.close(prompt_bufnr)
           local selection = action_state.get_selected_entry()
           if selection then
-            curvim_actions.run(selection.key)
+            aide_actions.run(selection.key)
           end
         end)
         return true
@@ -204,7 +204,7 @@ end
 ---@param target_win? number Window to focus after selection
 function M.references(opts, prefix, target_buf, target_win)
   if not has_telescope() then
-    vim.notify("Curvim: Telescope not installed", vim.log.levels.WARN)
+    vim.notify("Aide: Telescope not installed", vim.log.levels.WARN)
     return
   end
 
@@ -217,7 +217,7 @@ function M.references(opts, prefix, target_buf, target_win)
   local actions = require("telescope.actions")
   local action_state = require("telescope.actions.state")
 
-  local context = require("curvim.context")
+  local context = require("aide.context")
   local project_root = context.get_project_root()
 
   -- Use fd or find to list files
@@ -284,10 +284,10 @@ function M.references(opts, prefix, target_buf, target_win)
     :find()
 end
 
----Open file picker for curvim input (used by keymaps)
+---Open file picker for aide input (used by keymaps)
 ---@param prefix string The prefix (@ or #)
 function M.pick_file_for_input(prefix)
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   local input_buf = ui.input_buf
   local input_win = ui.input_win
   
@@ -298,7 +298,7 @@ end
 ---@param opts? table Telescope options
 function M.history(opts)
   if not has_telescope() then
-    vim.notify("Curvim: Telescope not installed", vim.log.levels.WARN)
+    vim.notify("Aide: Telescope not installed", vim.log.levels.WARN)
     return
   end
 
@@ -312,14 +312,14 @@ function M.history(opts)
   local previewers = require("telescope.previewers")
   local entry_display = require("telescope.pickers.entry_display")
 
-  local context = require("curvim.context")
-  local session = require("curvim.session")
+  local context = require("aide.context")
+  local session = require("aide.session")
 
   local project_root = context.get_project_root()
   local history = session.get_history(project_root)
 
   if #history == 0 then
-    vim.notify("Curvim: No conversation history", vim.log.levels.INFO)
+    vim.notify("Aide: No conversation history", vim.log.levels.INFO)
     return
   end
 
@@ -378,8 +378,8 @@ function M.history(opts)
           local selection = action_state.get_selected_entry()
           if selection and selection.role == "user" then
             -- Re-run the user's prompt
-            local curvim = require("curvim")
-            curvim.run(selection.mode or "ask", selection.content)
+            local aide = require("aide")
+            aide.run(selection.mode or "ask", selection.content)
           end
         end)
         return true

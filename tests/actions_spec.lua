@@ -1,6 +1,6 @@
-local actions = require("curvim.actions")
+local actions = require("aide.actions")
 
-describe("curvim.actions", function()
+describe("aide.actions", function()
   describe("builtin", function()
     it("has explain action", function()
       assert.is_not_nil(actions.builtin.explain)

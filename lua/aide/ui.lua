@@ -1,7 +1,7 @@
----Chat panel UI for Curvim
+---Chat panel UI for Aide
 ---Handles the right-side split panel with mode indicator, input, and streaming output
 
-local config = require("curvim.config")
+local config = require("aide.config")
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
 local uv = vim.uv or vim.loop
@@ -139,6 +139,174 @@ local PROGRESS_FRAMES = {
   "▱▱▱▱▱▱▱▱▱▱",
 }
 
+---Category icons for tool types (minimal, Cursor-style)
+local CATEGORY_ICONS = {
+  read = "📖",
+  write = "✏️",
+  search = "🔍",
+  shell = "💻",
+  lsp = "🔗",
+  git = "📊",
+  web = "🌐",
+  mcp = "🔌",
+  other = "⚙️",
+}
+
+---@type boolean Whether tool summary bar is expanded
+M.tools_summary_expanded = false
+
+---Render tool summary bar (Cursor-style: "Ran: Read, Grep, Shell [3] ✓ 2.1s")
+---@return string[]
+local function render_tool_summary_bar()
+  if #M.inline_tools == 0 then
+    return {}
+  end
+
+  local lines = {}
+  
+  -- Count states
+  local running = 0
+  local completed = 0
+  local failed = 0
+  local total_duration = 0
+  local tool_names = {}
+  
+  for _, tool in ipairs(M.inline_tools) do
+    if tool.state == "running" then
+      running = running + 1
+    elseif tool.state == "completed" then
+      completed = completed + 1
+    else
+      failed = failed + 1
+    end
+    if tool.duration then
+      total_duration = total_duration + tool.duration
+    end
+    -- Collect unique short names
+    local short_name = tool.action:match("^(%w+)") or tool.name
+    if not vim.tbl_contains(tool_names, short_name) then
+      table.insert(tool_names, short_name)
+    end
+  end
+  
+  -- Build summary line (Cursor-style)
+  local status_icon = "⠋"
+  if running == 0 then
+    status_icon = failed > 0 and "✗" or "✓"
+  end
+  
+  -- Limit tool names shown
+  local names_str = table.concat(tool_names, ", ")
+  if #names_str > 35 then
+    names_str = names_str:sub(1, 32) .. "..."
+  end
+  
+  local duration_str = ""
+  if total_duration > 0 then
+    if total_duration < 60 then
+      duration_str = string.format("%.1fs", total_duration)
+    else
+      duration_str = string.format("%dm%ds", math.floor(total_duration / 60), total_duration % 60)
+    end
+  elseif running > 0 then
+    duration_str = "..."
+  end
+  
+  local expand_icon = M.tools_summary_expanded and "▼" or "▶"
+  
+  -- Main summary bar
+  local header = string.format("⚡ Ran: %s", names_str)
+  local suffix = string.format("[%d] %s %s  %s", #M.inline_tools, status_icon, duration_str, expand_icon)
+  
+  -- Calculate padding
+  local total_width = 52
+  local content_len = vim.fn.strdisplaywidth(header) + vim.fn.strdisplaywidth(suffix)
+  local padding = math.max(1, total_width - content_len)
+  
+  table.insert(lines, header .. string.rep(" ", padding) .. suffix)
+  
+  -- If expanded, show individual tools
+  if M.tools_summary_expanded then
+    table.insert(lines, "")
+    
+    for i, tool in ipairs(M.inline_tools) do
+      local tool_lines = render_single_tool_expanded(tool, i)
+      for _, line in ipairs(tool_lines) do
+        table.insert(lines, line)
+      end
+    end
+  end
+  
+  return lines
+end
+
+---Render a single tool in expanded view (inside the summary box)
+---@param tool InlineTool
+---@param index number
+---@return string[]
+local function render_single_tool_expanded(tool, index)
+  local lines = {}
+  
+  -- State indicator
+  local state_icon = "⠋"
+  if tool.state == "completed" then
+    state_icon = "✓"
+  elseif tool.state == "failed" then
+    state_icon = "✗"
+  end
+  
+  -- Duration
+  local duration_str = ""
+  if tool.duration and tool.duration > 0 then
+    duration_str = string.format("%.1fs", tool.duration)
+  end
+  
+  -- Main line: "✓ Read: config.lua                              0.1s"
+  local action_target = tool.action
+  if tool.target then
+    local target = tostring(tool.target)
+    local short_target = vim.fn.fnamemodify(target, ":t")
+    if short_target == "" then short_target = target end
+    if #short_target > 25 then
+      short_target = short_target:sub(1, 22) .. "..."
+    end
+    action_target = action_target .. ": " .. short_target
+  end
+  
+  local main_line = string.format("  %s %s", state_icon, action_target)
+  local main_padding = math.max(1, 48 - vim.fn.strdisplaywidth(main_line) - #duration_str)
+  table.insert(lines, main_line .. string.rep(" ", main_padding) .. duration_str)
+  
+  -- Command line if available (like Cursor shows: "$ npx tsc...")
+  if tool.target and tool.category == "shell" then
+    local cmd = "  │ $ " .. tostring(tool.target)
+    if #cmd > 52 then
+      cmd = cmd:sub(1, 49) .. "..."
+    end
+    table.insert(lines, cmd)
+  end
+  
+  -- Result line if available
+  if tool.result then
+    local result = "  │ " .. tostring(tool.result)
+    if #result > 52 then
+      result = result:sub(1, 49) .. "..."
+    end
+    table.insert(lines, result)
+  end
+  
+  return lines
+end
+
+---Render a single inline tool (legacy format for compatibility)
+---@param tool InlineTool
+---@param index number Tool index (1-based) for keybinding hint
+---@return string[]
+local function render_inline_tool(tool, index)
+  -- Just return empty - we use the summary bar now
+  return {}
+end
+
 ---Start spinner animation
 local function start_spinner()
   if M.spinner_timer then
@@ -229,21 +397,25 @@ function M.refresh()
 
   local lines = create_header()
 
-  -- Add output lines
+  -- Add output lines (skip thinking lines if they're in the thinking section)
   for _, line in ipairs(M.output_lines) do
-    table.insert(lines, line)
+    -- Skip 💭 prefixed lines when we have stored thinking content
+    -- (they'll be shown in the dedicated thinking section instead)
+    if #M.thinking_content > 0 and line:match("^💭") then
+      -- Skip - will be shown in render_thinking_section()
+    else
+      table.insert(lines, line)
+    end
   end
 
-  -- Add inline tools (rendered inline, not at bottom)
+  -- Add tool summary bar (Cursor-style collapsed view)
   if #M.inline_tools > 0 then
-    for i, tool in ipairs(M.inline_tools) do
-      -- Add a blank line before tool if there's content
-      if #lines > 0 then
-        table.insert(lines, "")
-      end
-      for _, tool_line in ipairs(render_inline_tool(tool, i)) do
-        table.insert(lines, tool_line)
-      end
+    -- Add separator before tools if there's content
+    if #M.output_lines > 0 then
+      table.insert(lines, "")
+    end
+    for _, tool_line in ipairs(render_tool_summary_bar()) do
+      table.insert(lines, tool_line)
     end
   end
 
@@ -299,7 +471,7 @@ function M.apply_highlights()
     return
   end
 
-  local ns = vim.api.nvim_create_namespace("curvim")
+  local ns = vim.api.nvim_create_namespace("aide")
   vim.api.nvim_buf_clear_namespace(M.panel_buf, ns, 0, -1)
 
   local lines = vim.api.nvim_buf_get_lines(M.panel_buf, 0, -1, false)
@@ -308,59 +480,67 @@ function M.apply_highlights()
     -- Busy status banner (high priority - check first)
     if line:match("^╭──────────────────────────────────────────────╮$") or
        line:match("^╰──────────────────────────────────────────────╯$") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimBusyBorder", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideBusyBorder", i - 1, 0, -1)
     elseif line:match("^│ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]") then
       -- Status line with spinner and activity
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimBusy", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideBusy", i - 1, 0, -1)
     elseif line:match("^│%s+[▰▱]+") then
       -- Progress bar line
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimProgress", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideProgress", i - 1, 0, -1)
     -- Header box (lower priority)
     elseif line:match("^[╭╰│]") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimBorder", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideBorder", i - 1, 0, -1)
     end
 
     -- Mode label in header
     if line:match(MODE_LABELS[M.current_mode]) then
-      local mode_hl = "CurvimMode" .. MODE_LABELS[M.current_mode]
+      local mode_hl = "AideMode" .. MODE_LABELS[M.current_mode]
       vim.api.nvim_buf_add_highlight(M.panel_buf, ns, mode_hl, i - 1, 0, -1)
     end
 
     -- Thinking lines (💭 prefix) - styled as comments
     if line:match("^💭") then
       -- Highlight the icon
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimThinkingIcon", i - 1, 0, 4)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideThinkingIcon", i - 1, 0, 4)
       -- Highlight the rest as comment
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimThinking", i - 1, 4, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideThinking", i - 1, 4, -1)
     end
 
     -- Separator line
     if line:match("^─+$") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimSeparator", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideSeparator", i - 1, 0, -1)
     end
 
     -- Error messages
     if line:match("^Error:") or line:match("^%s*Error:") or line:match(" Error:") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimError", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideError", i - 1, 0, -1)
     end
 
     -- File paths in output
     if line:match("^%s*File:") or line:match("^📝") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimFilePath", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideFilePath", i - 1, 0, -1)
     end
 
-    -- Tool section
-    if line:match("^🔧 Tools") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimToolHeader", i - 1, 0, -1)
+    -- Tool section (Cursor-style summary bar)
+    if line:match("^⚡ Ran:") then
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolSummary", i - 1, 0, -1)
+    elseif line:match("^  [✓✗⠋]") then
+      -- Expanded tool item
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolItem", i - 1, 0, -1)
+    elseif line:match("^  │") then
+      -- Tool detail line
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolDetail", i - 1, 0, -1)
+    elseif line:match("^🔧 Tools") then
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolHeader", i - 1, 0, -1)
     elseif line:match("^[├└]") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimToolItem", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolItem", i - 1, 0, -1)
     elseif line:match("^├─") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimToolBorder", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideToolBorder", i - 1, 0, -1)
     end
 
     -- Success indicator
     if line:match("Done$") or line:match("✓") then
-      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "CurvimSuccess", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideSuccess", i - 1, 0, -1)
     end
   end
 end
@@ -375,37 +555,39 @@ function M.setup_highlights()
   end
 
   -- Use semantic highlight groups that work with any colorscheme
-  hl("CurvimBorder", { link = "FloatBorder" })
-  hl("CurvimModeAsk", { link = "DiagnosticInfo" })
-  hl("CurvimModePlan", { link = "DiagnosticHint" })
-  hl("CurvimModeAgent", { link = "DiagnosticWarn" })
-  hl("CurvimModeDebug", { link = "DiagnosticError" })
-  hl("CurvimThinking", { link = "Comment" })
-  hl("CurvimThinkingIcon", { link = "DiagnosticWarn" })
-  hl("CurvimError", { link = "DiagnosticError" })
-  hl("CurvimFilePath", { link = "Directory" })
-  hl("CurvimSuccess", { link = "DiagnosticOk" })
-  hl("CurvimSeparator", { link = "NonText" })
-  hl("CurvimToolHeader", { link = "Function" })
-  hl("CurvimToolItem", { link = "Comment" })
-  hl("CurvimToolBorder", { link = "NonText" })
+  hl("AideBorder", { link = "FloatBorder" })
+  hl("AideModeAsk", { link = "DiagnosticInfo" })
+  hl("AideModePlan", { link = "DiagnosticHint" })
+  hl("AideModeAgent", { link = "DiagnosticWarn" })
+  hl("AideModeDebug", { link = "DiagnosticError" })
+  hl("AideThinking", { link = "Comment" })
+  hl("AideThinkingIcon", { link = "DiagnosticWarn" })
+  hl("AideError", { link = "DiagnosticError" })
+  hl("AideFilePath", { link = "Directory" })
+  hl("AideSuccess", { link = "DiagnosticOk" })
+  hl("AideSeparator", { link = "NonText" })
+  hl("AideToolHeader", { link = "Function" })
+  hl("AideToolSummary", { link = "DiagnosticHint" })
+  hl("AideToolItem", { link = "Comment" })
+  hl("AideToolDetail", { link = "NonText" })
+  hl("AideToolBorder", { link = "NonText" })
   
   -- Input syntax highlights
-  hl("CurvimFileRef", { link = "Directory" })
-  hl("CurvimMcpRef", { link = "Special" })
-  hl("CurvimSlashCmd", { link = "Keyword" })
+  hl("AideFileRef", { link = "Directory" })
+  hl("AideMcpRef", { link = "Special" })
+  hl("AideSlashCmd", { link = "Keyword" })
   
   -- Status banner highlights
-  hl("CurvimBusy", { link = "DiagnosticWarn" })
-  hl("CurvimBusyBorder", { link = "DiagnosticWarn" })
-  hl("CurvimProgress", { link = "DiagnosticInfo" })
+  hl("AideBusy", { link = "DiagnosticWarn" })
+  hl("AideBusyBorder", { link = "DiagnosticWarn" })
+  hl("AideProgress", { link = "DiagnosticInfo" })
 end
 
 ---Setup syntax highlighting for input buffer
 ---@param buf number
 local function setup_input_syntax(buf)
   -- Create a namespace for input highlights
-  local ns = vim.api.nvim_create_namespace("curvim_input_hl")
+  local ns = vim.api.nvim_create_namespace("aide_input_hl")
   
   -- Set up autocmd to highlight on text change
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
@@ -421,7 +603,7 @@ local function setup_input_syntax(buf)
           local s, e = line:find("[@#][%w%.%-%_/]+", start)
           if not s then break end
           local ref = line:sub(s, e)
-          local hl_group = ref:match("^@mcp:") and "CurvimMcpRef" or "CurvimFileRef"
+          local hl_group = ref:match("^@mcp:") and "AideMcpRef" or "AideFileRef"
           vim.api.nvim_buf_add_highlight(buf, ns, hl_group, lnum - 1, s - 1, e)
           start = e + 1
         end
@@ -429,7 +611,7 @@ local function setup_input_syntax(buf)
         -- Highlight /commands at start of line
         local cmd_s, cmd_e = line:find("^/[%w_%-]+")
         if cmd_s then
-          vim.api.nvim_buf_add_highlight(buf, ns, "CurvimSlashCmd", lnum - 1, cmd_s - 1, cmd_e)
+          vim.api.nvim_buf_add_highlight(buf, ns, "AideSlashCmd", lnum - 1, cmd_s - 1, cmd_e)
         end
       end
     end,
@@ -465,10 +647,10 @@ local function find_window_for_buffer(buf)
   return nil
 end
 
----Close any existing curvim windows (cleanup after reload)
+---Close any existing aide windows (cleanup after reload)
 local function cleanup_existing_windows()
-  local panel_buf = find_buffer_by_name("curvim://chat")
-  local input_buf = find_buffer_by_name("curvim://input")
+  local panel_buf = find_buffer_by_name("aide://chat")
+  local input_buf = find_buffer_by_name("aide://input")
 
   if panel_buf then
     local win = find_window_for_buffer(panel_buf)
@@ -489,7 +671,7 @@ end
 ---@return number
 local function create_panel_buffer()
   -- Reuse existing buffer if found
-  local existing = find_buffer_by_name("curvim://chat")
+  local existing = find_buffer_by_name("aide://chat")
   if existing and vim.api.nvim_buf_is_valid(existing) then
     vim.bo[existing].modifiable = false
     return existing
@@ -503,7 +685,7 @@ local function create_panel_buffer()
   vim.bo[buf].filetype = "markdown"  -- Use markdown for code block highlighting
   vim.bo[buf].modifiable = false
 
-  pcall(vim.api.nvim_buf_set_name, buf, "curvim://chat")
+  pcall(vim.api.nvim_buf_set_name, buf, "aide://chat")
 
   return buf
 end
@@ -514,7 +696,7 @@ end
 ---@param findstart number
 ---@param base string
 ---@return number|table
-local function curvim_complete(findstart, base)
+local function aide_complete(findstart, base)
   if findstart == 1 then
     -- Find the start of the word
     local line = vim.api.nvim_get_current_line()
@@ -531,7 +713,7 @@ local function curvim_complete(findstart, base)
 
     -- @mcp: completions
     if base:match("^@mcp:") or base:match("^@m") then
-      local mcp = require("curvim.mcp")
+      local mcp = require("aide.mcp")
       local prefix = base:gsub("^@mcp:", "")
       for _, server in ipairs(mcp.get_servers()) do
         if server.name:lower():find(prefix:lower(), 1, true) or prefix == "" then
@@ -560,7 +742,7 @@ local function curvim_complete(findstart, base)
         
         if is_loaded and is_listed then
           local name = vim.api.nvim_buf_get_name(bufnr)
-          if name and name ~= "" and not name:match("curvim://") then
+          if name and name ~= "" and not name:match("aide://") then
             -- Get relative path
             local rel_path = vim.fn.fnamemodify(name, ":~:.")
             local filename = vim.fn.fnamemodify(name, ":t")
@@ -585,7 +767,7 @@ local function curvim_complete(findstart, base)
       end
       
       -- Second: Files from references module (if available)
-      local ok, references = pcall(require, "curvim.references")
+      local ok, references = pcall(require, "aide.references")
       if ok and references.complete then
         local refs = references.complete(prefix) or {}
         for _, ref in ipairs(refs) do
@@ -617,7 +799,7 @@ local function curvim_complete(findstart, base)
 
     -- Slash command completions
     if base:match("^/") then
-      local commands = require("curvim.commands")
+      local commands = require("aide.commands")
       local prefix = base:gsub("^/", "")
       for _, cmd in ipairs(commands.complete(prefix)) do
         table.insert(completions, cmd)
@@ -635,7 +817,7 @@ end
 
 local function create_input_buffer()
   -- Reuse existing buffer if found
-  local existing = find_buffer_by_name("curvim://input")
+  local existing = find_buffer_by_name("aide://input")
   if existing and vim.api.nvim_buf_is_valid(existing) then
     return existing
   end
@@ -645,10 +827,10 @@ local function create_input_buffer()
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "curvim_input"
-  vim.bo[buf].omnifunc = "v:lua.require'curvim.ui'.complete"
+  vim.bo[buf].filetype = "aide_input"
+  vim.bo[buf].omnifunc = "v:lua.require'aide.ui'.complete"
 
-  pcall(vim.api.nvim_buf_set_name, buf, "curvim://input")
+  pcall(vim.api.nvim_buf_set_name, buf, "aide://input")
 
   -- Setup syntax highlighting for file references
   setup_input_syntax(buf)
@@ -674,8 +856,8 @@ local function setup_panel_keymaps(buf)
 
   -- Cancel running job
   vim.keymap.set("n", cfg.keymaps.cancel, function()
-    local curvim = require("curvim")
-    curvim.cancel()
+    local aide = require("aide")
+    aide.cancel()
   end, opts)
 
   -- Close panel with q
@@ -707,6 +889,18 @@ local function setup_panel_keymaps(buf)
     M.continue_task()
   end, { buffer = buf, noremap = true, silent = true, desc = "Continue previous task" })
 
+  -- Stop and revert with 'gs' (go stop)
+  vim.keymap.set("n", "gs", function()
+    local aide = require("aide")
+    aide.stop()
+  end, { buffer = buf, noremap = true, silent = true, desc = "Stop and revert current task" })
+
+  -- Revert last task with 'gu' (go undo)
+  vim.keymap.set("n", "gu", function()
+    local aide = require("aide")
+    aide.revert()
+  end, { buffer = buf, noremap = true, silent = true, desc = "Revert last task" })
+
   -- Build/Execute plan with 'b'
   vim.keymap.set("n", "b", function()
     M.build_plan()
@@ -727,18 +921,18 @@ local function setup_panel_keymaps(buf)
     local response = M.get_last_response()
     vim.fn.setreg("+", response)
     vim.fn.setreg('"', response)
-    vim.notify("Curvim: Response copied to clipboard", vim.log.levels.INFO)
+    vim.notify("Aide: Response copied to clipboard", vim.log.levels.INFO)
   end, { buffer = buf, noremap = true, silent = true, desc = "Yank response" })
 
   -- Review changes with 'r'
   vim.keymap.set("n", "r", function()
-    local review = require("curvim.review")
+    local review = require("aide.review")
     review.review_git_changes()
   end, { buffer = buf, noremap = true, silent = true, desc = "Review git changes" })
 
   -- Quick diff with 'd'
   vim.keymap.set("n", "d", function()
-    local review = require("curvim.review")
+    local review = require("aide.review")
     review.quick_diff()
   end, { buffer = buf, noremap = true, silent = true, desc = "Quick git diff" })
 
@@ -791,7 +985,7 @@ local function setup_input_keymaps(buf)
         if has_telescope then
           vim.schedule(function()
             vim.cmd("stopinsert")
-            local telescope = require("curvim.telescope")
+            local telescope = require("aide.telescope")
             telescope.pick_file_for_input(char)
           end)
         else
@@ -848,8 +1042,8 @@ local function setup_input_keymaps(buf)
 
   -- Cancel
   vim.keymap.set("n", cfg.keymaps.cancel, function()
-    local curvim = require("curvim")
-    curvim.cancel()
+    local aide = require("aide")
+    aide.cancel()
   end, opts)
 end
 
@@ -872,8 +1066,8 @@ function M.open(mode)
   local cfg = config.get()
 
   -- Sync state with existing windows/buffers (handles reload case)
-  local existing_panel_buf = find_buffer_by_name("curvim://chat")
-  local existing_input_buf = find_buffer_by_name("curvim://input")
+  local existing_panel_buf = find_buffer_by_name("aide://chat")
+  local existing_input_buf = find_buffer_by_name("aide://input")
 
   if existing_panel_buf and vim.api.nvim_buf_is_valid(existing_panel_buf) then
     M.panel_buf = existing_panel_buf
@@ -910,8 +1104,8 @@ function M.open(mode)
   end
 
   -- Load message count from session history
-  local context_mod = require("curvim.context")
-  local session = require("curvim.session")
+  local context_mod = require("aide.context")
+  local session = require("aide.session")
   local project_root = context_mod.get_project_root()
   local history = session.get_history(project_root)
   M.message_count = #history
@@ -929,7 +1123,7 @@ end
 local function get_winbar()
   local icon = get_mode_icon(M.current_mode)
   local label = MODE_LABELS[M.current_mode] or M.current_mode
-  local mode_part = "%#CurvimMode" .. label .. "#  " .. icon .. label .. "  %*"
+  local mode_part = "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*"
   
   -- Add spinner when busy or thinking
   local status_part = ""
@@ -976,7 +1170,7 @@ local function get_winbar()
   -- Show tool count if any
   local tools_part = ""
   if #M.tool_sections > 0 then
-    tools_part = "%#CurvimToolHeader#🔧" .. #M.tool_sections .. " %*"
+    tools_part = "%#AideToolHeader#🔧" .. #M.tool_sections .. " %*"
   end
 
   -- Add thinking indicator if there's thinking content
@@ -996,7 +1190,7 @@ local function get_winbar()
   table.insert(hints, "m:model")
   local hints_str = table.concat(hints, " ")
 
-  return mode_part .. "%#CurvimBorder#│%*" .. status_part .. context_part .. thinking_part .. tools_part .. action_hint .. model_part .. conv_part .. "%=%#Comment#" .. hints_str .. "%*"
+  return mode_part .. "%#AideBorder#│%*" .. status_part .. context_part .. thinking_part .. tools_part .. action_hint .. model_part .. conv_part .. "%=%#Comment#" .. hints_str .. "%*"
 end
 
 ---Update winbar on panel window
@@ -1007,7 +1201,7 @@ function M.update_winbar()
 end
 
 ---Set the current context for display
----@param ctx? CurvimContext
+---@param ctx? AideContext
 function M.set_context(ctx)
   M.current_context = ctx
   M.update_winbar()
@@ -1117,7 +1311,7 @@ local function describe_tool(tool_name, tool_input)
   tool_input = tool_input or {}
   
   -- Debug log when we get a generic tool name
-  local cfg = require("curvim.config")
+  local cfg = require("aide.config")
   if cfg.is_debug() then
     cfg.debug("describe_tool: name=%s, input_keys=%s", 
       tool_name or "nil",
@@ -1392,6 +1586,7 @@ end
 function M.clear_inline_tools()
   M.inline_tools = {}
   M.tool_id_counter = 0
+  M.tools_summary_expanded = false
 end
 
 ---Add an inline tool call (starts in "running" state)
@@ -1473,137 +1668,19 @@ function M.toggle_inline_tool(tool_id)
   end
 end
 
----Toggle all inline tools expansion
+---Toggle tool summary bar expansion (Cursor-style)
 function M.toggle_all_inline_tools()
   if #M.inline_tools == 0 then
     vim.notify("No tools to toggle", vim.log.levels.INFO)
     return
   end
   
-  -- Check if any are expanded
-  local any_expanded = false
-  for _, tool in ipairs(M.inline_tools) do
-    if tool.expanded then
-      any_expanded = true
-      break
-    end
-  end
-  
-  -- Toggle all to opposite state
-  for _, tool in ipairs(M.inline_tools) do
-    tool.expanded = not any_expanded
-  end
-  
+  M.tools_summary_expanded = not M.tools_summary_expanded
   M.refresh()
-  local state = any_expanded and "collapsed" or "expanded"
+  
+  local state = M.tools_summary_expanded and "expanded" or "collapsed"
   vim.notify("Tools " .. state, vim.log.levels.INFO)
 end
-
----Render a single inline tool
----@param tool InlineTool
----@param index number Tool index (1-based) for keybinding hint
----@return string[]
-local function render_inline_tool(tool, index)
-  local lines = {}
-  local icon = CATEGORY_ICONS[tool.category] or "⚙️"
-  
-  -- State indicator
-  local state_icon = "⠋" -- spinner
-  if tool.state == "completed" then
-    state_icon = "✓"
-  elseif tool.state == "failed" then
-    state_icon = "✗"
-  end
-  
-  -- Duration string
-  local duration_str = ""
-  if tool.duration and tool.duration > 0 then
-    duration_str = " " .. tool.duration .. "s"
-  end
-  
-  -- Index hint (only show for first 9 tools)
-  local index_hint = ""
-  if index and index <= 9 then
-    index_hint = "[" .. index .. "]"
-  end
-  
-  if tool.expanded then
-    -- Expanded view
-    local header = icon .. " " .. tool.action
-    if tool.name and tool.name ~= tool.action then
-      header = header .. ": " .. tool.name
-    end
-    
-    table.insert(lines, "╭─ " .. header .. " " .. string.rep("─", math.max(1, 37 - #header)) .. index_hint .. "─╮")
-    
-    -- Target/command
-    if tool.target then
-      local target = tostring(tool.target)
-      if #target > 44 then
-        target = target:sub(1, 41) .. "..."
-      end
-      table.insert(lines, "│ $ " .. target .. string.rep(" ", math.max(0, 42 - #target)) .. " │")
-    end
-    
-    -- Details
-    if tool.details then
-      for _, detail in ipairs(tool.details) do
-        local d = tostring(detail)
-        if #d > 42 then
-          d = d:sub(1, 39) .. "..."
-        end
-        table.insert(lines, "│   " .. d .. string.rep(" ", math.max(0, 42 - #d)) .. " │")
-      end
-    end
-    
-    -- Result/error
-    if tool.result then
-      local r = tostring(tool.result)
-      if #r > 42 then
-        r = r:sub(1, 39) .. "..."
-      end
-      local result_prefix = tool.state == "failed" and "│ ✗ " or "│ → "
-      table.insert(lines, result_prefix .. r .. string.rep(" ", math.max(0, 41 - #r)) .. " │")
-    end
-    
-    -- Footer with state
-    local footer = state_icon .. duration_str
-    table.insert(lines, "╰─" .. footer .. "─" .. string.rep("─", math.max(1, 42 - #footer)) .. "╯")
-  else
-    -- Collapsed view - compact single line
-    local line = state_icon .. " " .. icon .. " " .. tool.action
-    if tool.target then
-      local target = tostring(tool.target)
-      -- Get just filename for compactness
-      local short_target = vim.fn.fnamemodify(target, ":t")
-      if short_target == "" then short_target = target end
-      if #short_target > 20 then
-        short_target = short_target:sub(1, 17) .. "..."
-      end
-      line = line .. ": " .. short_target
-    end
-    line = line .. duration_str
-    if index and index <= 9 then
-      line = line .. " " .. index_hint
-    end
-    table.insert(lines, line)
-  end
-  
-  return lines
-end
-
----Category icons
-local CATEGORY_ICONS = {
-  read = "📖",
-  write = "✏️",
-  search = "🔍",
-  shell = "💻",
-  lsp = "🔗",
-  git = "📊",
-  web = "🌐",
-  mcp = "🔌",
-  other = "⚙️",
-}
 
 ---Render tool section summary (collapsed view)
 ---@return string[]
@@ -1717,7 +1794,7 @@ function M.show_welcome()
   end
 
   M.output_lines = {
-    "󰚩 Welcome to Curvim!",
+    "󰚩 Welcome to Aide!",
     "",
     "╭─ Modes ──────────────────────────────────╮",
     "│ 󰚩 Agent    AI proposes code changes     │",
@@ -1740,13 +1817,16 @@ function M.show_welcome()
     "╰──────────────────────────────────────────╯",
     "",
     "╭─ Quick Actions ──────────────────────────╮",
-    "│ :CurvimFix      Fix error under cursor  │",
-    "│ :CurvimAction   Browse all actions      │",
-    "│ :CurvimUndo     Undo AI changes         │",
-    "│ :h curvim       Full documentation      │",
+    "│ :AideFix      Fix error under cursor  │",
+    "│ :AideAction   Browse all actions      │",
+    "│ :AideStop     Stop & revert task (gs) │",
+    "│ :AideRevert   Revert last task (gu)   │",
+    "│ :h aide       Full documentation      │",
     "╰──────────────────────────────────────────╯",
     "",
-    "╭─ Input Shortcuts ────────────────────────╮",
+    "╭─ Panel Shortcuts ────────────────────────╮",
+    "│ t          Toggle tool details          │",
+    "│ T          Toggle thinking details      │",
     "│ ## or @@   Open file picker (Telescope) │",
     "│ /          Trigger slash commands       │",
     "│ <C-Space>  Manual completion            │",
@@ -1809,9 +1889,9 @@ function M.get_input_winbar()
   if M.is_busy then
     local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
     local activity = M.activity or "working"
-    return "%#CurvimBusy# " .. spinner .. " " .. activity:upper() .. " %*%=%#Comment#(waiting...)%*"
+    return "%#AideBusy# " .. spinner .. " " .. activity:upper() .. " %*%=%#Comment#(waiting...)%*"
   else
-    return "%#CurvimMode" .. mode_label .. "# " .. mode_icon .. " " .. mode_label .. " %*%=%#Comment### @@ → files  / → cmds%*"
+    return "%#AideMode" .. mode_label .. "# " .. mode_icon .. " " .. mode_label .. " %*%=%#Comment### @@ → files  / → cmds%*"
   end
 end
 
@@ -1840,7 +1920,7 @@ function M.open_float()
     row = row,
     style = "minimal",
     border = cfg.ui.border,
-    title = " Curvim ",
+    title = " Aide ",
     title_pos = "center",
   })
 
@@ -1873,8 +1953,8 @@ function M.close()
   M.activity = nil
   
   -- Sync state first (handles reload case)
-  local existing_panel_buf = find_buffer_by_name("curvim://chat")
-  local existing_input_buf = find_buffer_by_name("curvim://input")
+  local existing_panel_buf = find_buffer_by_name("aide://chat")
+  local existing_input_buf = find_buffer_by_name("aide://input")
 
   if existing_panel_buf then
     M.panel_buf = existing_panel_buf
@@ -1912,7 +1992,7 @@ end
 ---@return boolean
 function M.is_open()
   -- Sync state first (handles reload case)
-  local existing_panel_buf = find_buffer_by_name("curvim://chat")
+  local existing_panel_buf = find_buffer_by_name("aide://chat")
   if existing_panel_buf then
     M.panel_buf = existing_panel_buf
     M.panel_win = find_window_for_buffer(existing_panel_buf)
@@ -1945,7 +2025,7 @@ function M.cycle_mode()
     })
   end
 
-  vim.notify("Curvim: " .. MODE_LABELS[M.current_mode] .. " mode", vim.log.levels.INFO)
+  vim.notify("Aide: " .. MODE_LABELS[M.current_mode] .. " mode", vim.log.levels.INFO)
 end
 
 ---Set the current mode
@@ -2132,7 +2212,7 @@ function M.collapse_thinking()
   M.refresh()
 end
 
----Render thinking section (collapsed or expanded)
+---Render thinking section (collapsed or expanded) - Cursor-style
 ---@return string[]
 function M.render_thinking_section()
   if #M.thinking_content == 0 then
@@ -2145,27 +2225,30 @@ function M.render_thinking_section()
   -- Format duration like Cursor: "Thought for 6s"
   local duration_str = ""
   if M.thinking_duration then
-    duration_str = " for " .. M.thinking_duration .. "s"
+    if M.thinking_duration < 60 then
+      duration_str = string.format(" for %.1fs", M.thinking_duration)
+    else
+      duration_str = string.format(" for %dm%ds", math.floor(M.thinking_duration / 60), M.thinking_duration % 60)
+    end
   end
   
   if M.thinking_expanded then
-    -- Expanded view - show all thinking
+    -- Expanded view - clean inline display
     table.insert(lines, "")
-    table.insert(lines, "╭─ 💭 Thought" .. duration_str .. " ─────────────────────────────╮")
+    table.insert(lines, "💭 Thought" .. duration_str .. "                              ▼")
+    table.insert(lines, "")
     for _, thinking_line in ipairs(M.thinking_content) do
       -- Remove the 💭 prefix if present
       local content = thinking_line:gsub("^💭%s*", "")
-      -- Truncate long lines
-      if #content > 44 then
-        content = content:sub(1, 41) .. "..."
-      end
-      table.insert(lines, "│ " .. content .. string.rep(" ", math.max(0, 44 - #content)) .. " │")
+      -- Indent slightly for visual hierarchy
+      table.insert(lines, "  " .. content)
     end
-    table.insert(lines, "╰───────────────────────── [T to collapse] ─╯")
+    table.insert(lines, "")
   else
     -- Collapsed view - Cursor-style "Thought for Xs"
     table.insert(lines, "")
-    table.insert(lines, "💭 Thought" .. duration_str .. " (" .. line_count .. " lines)  [T to expand]")
+    local expand_hint = line_count > 3 and "  ▶" or ""
+    table.insert(lines, "💭 Thought" .. duration_str .. expand_hint)
   end
   
   return lines
@@ -2231,37 +2314,37 @@ function M.send_prompt()
   local prompt = M.get_input()
 
   if prompt == "" or prompt:match("^%s*$") then
-    vim.notify("Curvim: Please enter a prompt", vim.log.levels.WARN)
+    vim.notify("Aide: Please enter a prompt", vim.log.levels.WARN)
     return
   end
 
   M.clear_input()
 
-  local curvim = require("curvim")
-  local commands = require("curvim.commands")
+  local aide = require("aide")
+  local commands = require("aide.commands")
 
   -- Check if prompt already contains a file reference (@ or # followed by path)
   local has_file_ref = prompt:match("[@#][%w%.%-%_/]+")
   
   -- If no file reference, try to add current active buffer
   if not has_file_ref then
-    -- Find the last active "real" buffer (not curvim panel)
+    -- Find the last active "real" buffer (not aide panel)
     local alt_buf = vim.fn.bufnr("#")
     local current_file = nil
     
     if alt_buf > 0 and vim.api.nvim_buf_is_valid(alt_buf) then
       local name = vim.api.nvim_buf_get_name(alt_buf)
-      if name and name ~= "" and not name:match("curvim://") then
+      if name and name ~= "" and not name:match("aide://") then
         current_file = vim.fn.fnamemodify(name, ":~:.")
       end
     end
     
-    -- Fallback: find first listed, loaded buffer that's not curvim
+    -- Fallback: find first listed, loaded buffer that's not aide
     if not current_file then
       for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
         if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buflisted then
           local name = vim.api.nvim_buf_get_name(bufnr)
-          if name and name ~= "" and not name:match("curvim://") then
+          if name and name ~= "" and not name:match("aide://") then
             current_file = vim.fn.fnamemodify(name, ":~:.")
             break
           end
@@ -2272,18 +2355,18 @@ function M.send_prompt()
     -- Prepend file reference if found
     if current_file then
       prompt = "#" .. current_file .. " " .. prompt
-      vim.notify("Curvim: Using active buffer: " .. current_file, vim.log.levels.INFO)
+      vim.notify("Aide: Using active buffer: " .. current_file, vim.log.levels.INFO)
     end
   end
 
   -- Check for slash commands
   if commands.is_command(prompt) then
-    local context_mod = require("curvim.context")
+    local context_mod = require("aide.context")
     local ctx = context_mod.get_context()
     
     local expanded, mode, err = commands.expand(prompt, ctx)
     if err then
-      vim.notify("Curvim: " .. err, vim.log.levels.ERROR)
+      vim.notify("Aide: " .. err, vim.log.levels.ERROR)
       return
     end
     
@@ -2293,13 +2376,13 @@ function M.send_prompt()
         M.current_mode = mode
         M.update_winbar()
       end
-      curvim.run(M.current_mode, expanded)
+      aide.run(M.current_mode, expanded)
       return
     end
   end
 
   -- Regular prompt
-  curvim.run(M.current_mode, prompt)
+  aide.run(M.current_mode, prompt)
 end
 
 ---Omnifunc completion wrapper (exposed for vim.bo.omnifunc)
@@ -2307,7 +2390,7 @@ end
 ---@param base string
 ---@return number|table
 function M.complete(findstart, base)
-  return curvim_complete(findstart, base)
+  return aide_complete(findstart, base)
 end
 
 ---Export current output to a new editable buffer
@@ -2315,7 +2398,7 @@ end
 ---@return number? buf Buffer number if created
 function M.export_to_buffer(filename)
   if #M.output_lines == 0 then
-    vim.notify("Curvim: No output to export", vim.log.levels.WARN)
+    vim.notify("Aide: No output to export", vim.log.levels.WARN)
     return nil
   end
 
@@ -2326,7 +2409,7 @@ function M.export_to_buffer(filename)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.output_lines)
 
   -- Set filename if provided, otherwise use a temp name
-  local name = filename or ("curvim-plan-" .. os.date("%Y%m%d-%H%M%S") .. ".md")
+  local name = filename or ("aide-plan-" .. os.date("%Y%m%d-%H%M%S") .. ".md")
   pcall(vim.api.nvim_buf_set_name, buf, name)
 
   -- Set filetype for syntax highlighting
@@ -2336,7 +2419,7 @@ function M.export_to_buffer(filename)
   vim.cmd("vsplit")
   vim.api.nvim_win_set_buf(0, buf)
 
-  vim.notify("Curvim: Exported to buffer - edit and save as needed", vim.log.levels.INFO)
+  vim.notify("Aide: Exported to buffer - edit and save as needed", vim.log.levels.INFO)
 
   return buf
 end
@@ -2370,7 +2453,7 @@ function M.execute_plan()
   local plan_text = M.get_last_response()
 
   if plan_text == "" then
-    vim.notify("Curvim: No plan to execute", vim.log.levels.WARN)
+    vim.notify("Aide: No plan to execute", vim.log.levels.WARN)
     return
   end
 
@@ -2384,8 +2467,8 @@ function M.execute_plan()
   -- Clear and run
   M.clear()
 
-  local curvim = require("curvim")
-  curvim.run("agent", prompt)
+  local aide = require("aide")
+  aide.run("agent", prompt)
 end
 
 ---Fetch available models from CLI
@@ -2450,11 +2533,11 @@ function M.set_model(model_id)
   M.current_model = model_id
 
   -- Update config
-  local cfg = require("curvim.config")
+  local cfg = require("aide.config")
   cfg.get().model = model_id
 
   M.update_winbar()
-  vim.notify("Curvim: Model set to " .. model_id, vim.log.levels.INFO)
+  vim.notify("Aide: Model set to " .. model_id, vim.log.levels.INFO)
 end
 
 ---Show model picker
@@ -2462,7 +2545,7 @@ function M.pick_model()
   local models = M.fetch_models()
 
   if #models == 0 then
-    vim.notify("Curvim: Could not fetch models", vim.log.levels.WARN)
+    vim.notify("Aide: Could not fetch models", vim.log.levels.WARN)
     return
   end
 
@@ -2501,7 +2584,7 @@ function M.continue_task()
     end
   end
 
-  vim.notify("Curvim: Press Enter to continue the task", vim.log.levels.INFO)
+  vim.notify("Aide: Press Enter to continue the task", vim.log.levels.INFO)
 end
 
 ---Accept plan and switch to agent mode with custom prompt
@@ -2510,7 +2593,7 @@ function M.build_plan(custom_instruction)
   local plan_text = M.get_last_response()
 
   if plan_text == "" then
-    vim.notify("Curvim: No plan to build", vim.log.levels.WARN)
+    vim.notify("Aide: No plan to build", vim.log.levels.WARN)
     return
   end
 
@@ -2527,16 +2610,16 @@ function M.open_plan_editor(plan_text, instruction)
   
   -- Set buffer name
   local timestamp = os.date("%Y%m%d-%H%M%S")
-  local name = "curvim-plan-" .. timestamp .. ".md"
+  local name = "aide-plan-" .. timestamp .. ".md"
   pcall(vim.api.nvim_buf_set_name, buf, name)
   
   -- Build content with header
   local lines = {
-    "# Curvim Plan",
+    "# Aide Plan",
     "",
     "Edit this plan, then execute it:",
     "",
-    "  `<leader>x` or `:CurvimExecutePlan` - Execute this plan",
+    "  `<leader>x` or `:AideExecutePlan` - Execute this plan",
     "  `:w` - Save plan to file",
     "  `q` - Close without executing",
     "",
@@ -2557,10 +2640,10 @@ function M.open_plan_editor(plan_text, instruction)
   vim.bo[buf].buftype = "" -- Make it a normal buffer (saveable)
   vim.bo[buf].modified = false
   
-  -- Open in a vertical split
-  vim.cmd("vsplit")
+  -- Open in a vertical split (use noautocmd to avoid triggering linters before setup)
+  vim.cmd("noautocmd vsplit")
   local win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(win, buf)
+  vim.cmd("noautocmd buffer " .. buf)
   
   -- Set window options
   vim.wo[win].wrap = true
@@ -2598,7 +2681,7 @@ function M.open_plan_editor(plan_text, instruction)
   -- Set winbar with instructions
   vim.wo[win].winbar = "%#DiagnosticHint#  Plan Editor %*%=%#Comment#<leader>x to execute%*"
   
-  vim.notify("Curvim: Plan opened in editor - edit and press <leader>x to execute", vim.log.levels.INFO)
+  vim.notify("Aide: Plan opened in editor - edit and press <leader>x to execute", vim.log.levels.INFO)
 end
 
 ---Execute plan from the plan editor buffer
@@ -2606,7 +2689,7 @@ end
 ---@param win number Window to close after execution
 function M.execute_plan_from_buffer(buf, win)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then
-    vim.notify("Curvim: Invalid plan buffer", vim.log.levels.ERROR)
+    vim.notify("Aide: Invalid plan buffer", vim.log.levels.ERROR)
     return
   end
   
@@ -2634,7 +2717,7 @@ function M.execute_plan_from_buffer(buf, win)
   local plan_text = table.concat(plan_lines, "\n")
   
   if plan_text == "" or plan_text:match("^%s*$") then
-    vim.notify("Curvim: Plan is empty", vim.log.levels.WARN)
+    vim.notify("Aide: Plan is empty", vim.log.levels.WARN)
     return
   end
   
@@ -2643,7 +2726,7 @@ function M.execute_plan_from_buffer(buf, win)
     vim.api.nvim_win_close(win, true)
   end
   
-  -- Switch to agent mode in curvim
+  -- Switch to agent mode in aide
   M.current_mode = "agent"
   M.update_winbar()
   
@@ -2654,10 +2737,10 @@ function M.execute_plan_from_buffer(buf, win)
   local prompt = "Execute the following plan exactly as specified:\n\n" .. plan_text
   
   -- Run the plan
-  local curvim = require("curvim")
-  curvim.run("agent", prompt)
+  local aide = require("aide")
+  aide.run("agent", prompt)
   
-  vim.notify("Curvim: Executing plan in Agent mode", vim.log.levels.INFO)
+  vim.notify("Aide: Executing plan in Agent mode", vim.log.levels.INFO)
 end
 
 return M

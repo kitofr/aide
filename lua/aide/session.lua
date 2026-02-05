@@ -1,7 +1,7 @@
----Session Manager for Curvim
+---Session Manager for Aide
 ---Handles session lifecycle, persistence, and per-project tracking
 
-local storage = require("curvim.storage")
+local storage = require("aide.storage")
 
 local M = {}
 

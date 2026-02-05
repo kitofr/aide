@@ -1,4 +1,4 @@
----MCP (Model Context Protocol) integration for Curvim
+---MCP (Model Context Protocol) integration for Aide
 ---Reads MCP configuration and provides tools/resources discovery
 
 local M = {}
@@ -55,7 +55,7 @@ local function parse_config()
 
   local ok, config = pcall(vim.json.decode, table.concat(content, "\n"))
   if not ok or not config then
-    vim.notify("Curvim: Failed to parse MCP config", vim.log.levels.WARN)
+    vim.notify("Aide: Failed to parse MCP config", vim.log.levels.WARN)
     return {}
   end
 
@@ -203,7 +203,7 @@ function M.show()
   local servers = M.get_servers()
 
   if #servers == 0 then
-    vim.notify("Curvim: No MCP servers configured", vim.log.levels.INFO)
+    vim.notify("Aide: No MCP servers configured", vim.log.levels.INFO)
     return
   end
 
@@ -309,7 +309,7 @@ function M.picker(opts)
   local servers = M.get_servers()
 
   if #servers == 0 then
-    vim.notify("Curvim: No MCP servers configured", vim.log.levels.INFO)
+    vim.notify("Aide: No MCP servers configured", vim.log.levels.INFO)
     return
   end
 
@@ -357,10 +357,10 @@ function M.picker(opts)
           if selection then
             -- Insert a prompt hint using this MCP
             local hint = "Use " .. selection.name .. " to "
-            local curvim = require("curvim")
-            curvim.toggle()
+            local aide = require("aide")
+            aide.toggle()
             vim.schedule(function()
-              local ui = require("curvim.ui")
+              local ui = require("aide.ui")
               if ui.input_buf and vim.api.nvim_buf_is_valid(ui.input_buf) then
                 vim.api.nvim_buf_set_lines(ui.input_buf, 0, -1, false, { hint })
                 -- Move cursor to end

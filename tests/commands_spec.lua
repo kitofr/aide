@@ -1,6 +1,6 @@
-local commands = require("curvim.commands")
+local commands = require("aide.commands")
 
-describe("curvim.commands", function()
+describe("aide.commands", function()
   describe("is_command", function()
     it("returns true for slash commands", function()
       assert.is_true(commands.is_command("/explain"))

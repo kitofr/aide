@@ -1,12 +1,13 @@
----@class CurvimConfig
+---@class AideConfig
 ---@field backend string Backend to use (cursor, claude, aider, etc.)
----@field cli CurvimCliConfig
----@field ui CurvimUiConfig
----@field keymaps CurvimKeymapsConfig
+---@field cli AideCliConfig
+---@field ui AideUiConfig
+---@field keymaps AideKeymapsConfig
+---@field notifications AideNotificationsConfig
 ---@field model? string
 ---@field debug boolean Enable debug logging
 
----@class CurvimCliConfig
+---@class AideCliConfig
 ---@field command string
 ---@field args string[]
 ---@field timeout number
@@ -14,16 +15,16 @@
 ---@field auto_approve_mcp boolean Auto-approve MCP servers
 ---@field force_tools boolean Force allow tools without confirmation
 
----@class CurvimUiConfig
+---@class AideUiConfig
 ---@field layout "split"|"float"
 ---@field split_width number
 ---@field split_position "right"|"left"
 ---@field float_width number
 ---@field float_height number
 ---@field border string
----@field icons CurvimIcons
+---@field icons AideIcons
 
----@class CurvimIcons
+---@class AideIcons
 ---@field ask string
 ---@field plan string
 ---@field agent string
@@ -32,7 +33,7 @@
 ---@field success string
 ---@field pending string
 
----@class CurvimKeymapsConfig
+---@class AideKeymapsConfig
 ---@field toggle string
 ---@field cycle_mode string
 ---@field send string
@@ -42,9 +43,15 @@
 ---@field apply_all string
 ---@field reject_all string
 
+---@class AideNotificationsConfig
+---@field enabled boolean Enable desktop notifications when unfocused
+---@field sound boolean Play sound with notifications (macOS)
+---@field on_complete boolean Notify when task completes
+---@field on_error boolean Notify on errors
+
 local M = {}
 
----@type CurvimConfig
+---@type AideConfig
 M.defaults = {
   backend = "cursor", -- only cursor is implemented for now
   debug = false, -- enable debug logging
@@ -84,15 +91,21 @@ M.defaults = {
     apply_all = "A",
     reject_all = "X",
   },
+  notifications = {
+    enabled = true, -- enable desktop notifications when Neovim loses focus
+    sound = true, -- play sound with notifications (macOS)
+    on_complete = true, -- notify when task completes
+    on_error = true, -- notify on errors
+  },
   model = nil, -- use CLI default
 }
 
----@type CurvimConfig
+---@type AideConfig
 M.options = vim.deepcopy(M.defaults)
 
 ---Merge user config with defaults
 ---@param opts? table
----@return CurvimConfig
+---@return AideConfig
 function M.setup(opts)
   M.options = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), opts or {})
   M.validate()
@@ -143,7 +156,7 @@ function M.validate()
 end
 
 ---Get current config
----@return CurvimConfig
+---@return AideConfig
 function M.get()
   return M.options
 end
@@ -160,7 +173,7 @@ end
 function M.debug(msg, ...)
   if M.is_debug() then
     local formatted = string.format(msg, ...)
-    vim.notify("[Curvim Debug] " .. formatted, vim.log.levels.DEBUG)
+    vim.notify("[Aide Debug] " .. formatted, vim.log.levels.DEBUG)
   end
 end
 

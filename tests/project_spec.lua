@@ -1,6 +1,6 @@
-local project = require("curvim.project")
+local project = require("aide.project")
 
-describe("curvim.project", function()
+describe("aide.project", function()
   before_each(function()
     -- Clear cache before each test
     project.clear_cache()

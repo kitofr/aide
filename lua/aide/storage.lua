@@ -1,13 +1,13 @@
----Storage module for Curvim
+---Storage module for Aide
 ---Handles persistence of sessions and configuration to disk
 
 local M = {}
 
----Get the base data directory for curvim
+---Get the base data directory for aide
 ---@return string
 function M.get_data_dir()
   local data_dir = vim.fn.stdpath("data")
-  return data_dir .. "/curvim"
+  return data_dir .. "/aide"
 end
 
 ---Get the sessions directory
@@ -275,7 +275,7 @@ function M.get_undo_dir()
 end
 
 ---Save undo stack to disk
----@param stack CurvimChange[]
+---@param stack AideChange[]
 ---@return boolean, string?
 function M.save_undo_stack(stack)
   local undo_dir = M.get_undo_dir()
@@ -303,7 +303,7 @@ function M.save_undo_stack(stack)
 end
 
 ---Load undo stack from disk
----@return CurvimChange[]?
+---@return AideChange[]?
 function M.load_undo_stack()
   local undo_dir = M.get_undo_dir()
   local filepath = undo_dir .. "/stack.json"

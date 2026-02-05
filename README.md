@@ -1,6 +1,6 @@
-# curvim.nvim
+# aide.nvim
 
-**The AI pair programmer for Neovim users.** Get Cursor-style AI assistance without leaving your terminal.
+**The AI pair programmer for Neovim users.** Backend-agnostic AI assistance without leaving your terminal.
 
 ![Neovim](https://img.shields.io/badge/Neovim-0.9+-57A143?style=flat-square&logo=neovim)
 ![Lua](https://img.shields.io/badge/Lua-2C2D72?style=flat-square&logo=lua)
@@ -11,25 +11,26 @@ TODO: Add demo GIF here
 ![Demo](assets/demo.gif) 
 -->
 
-## Why Curvim?
+## Why Aide?
 
 - **Stay in your flow** — No context switching to a separate IDE
 - **Safe by default** — AI changes require explicit approval via diff review
 - **Conversation memory** — Sessions persist across restarts
-- **Project-aware** — Reads `.curvim` or `.cursorrules` for custom instructions
+- **Project-aware** — Reads `.aide` or `.cursorrules` for custom instructions
+- **Backend-agnostic** — Works with Cursor, Claude Code, and more
 
 ## Quick Start
 
 ```lua
 -- lazy.nvim
 {
-  "yourusername/curvim.nvim",
+  "yourusername/aide.nvim",
   config = function()
-    require("curvim").setup()
+    require("aide").setup()
   end,
   keys = {
-    { "<leader>cc", "<cmd>CurvimToggle<cr>", desc = "Toggle Curvim" },
-    { "<leader>cf", "<cmd>CurvimFix<cr>", desc = "Fix error under cursor" },
+    { "<leader>cc", "<cmd>AideToggle<cr>", desc = "Toggle Aide" },
+    { "<leader>cf", "<cmd>AideFix<cr>", desc = "Fix error under cursor" },
   },
 }
 ```
@@ -61,14 +62,14 @@ Type these in the chat panel for quick actions:
 ### Fix Errors Instantly
 
 ```vim
-:CurvimFix
+:AideFix
 ```
 
 Grabs the diagnostic under your cursor and asks the AI to fix it. Bind to `<leader>cf` for quick access.
 
 ### Project Configuration
 
-Create a `.curvim` or `curvim.json` in your project root:
+Create a `.aide` or `aide.json` in your project root:
 
 ```json
 {
@@ -80,8 +81,8 @@ Create a `.curvim` or `curvim.json` in your project root:
 Or use Cursor's format — `.cursorrules` files are automatically read.
 
 ```vim
-:CurvimInitProject      " Create a new project config
-:CurvimProject          " View current project config
+:AideInitProject      " Create a new project config
+:AideProject          " View current project config
 ```
 
 ### Three Modes
@@ -117,30 +118,32 @@ Agent mode never applies changes automatically. You review each file:
 ### Undo Changes
 
 ```vim
-:CurvimUndoLast         " Undo the most recent AI change
-:CurvimUndo             " Pick from undo history
+:AideUndoLast         " Undo the most recent AI change
+:AideUndo             " Pick from undo history
 ```
 
 ## Commands Reference
 
 | Command | Description |
 |---------|-------------|
-| `:CurvimToggle` | Toggle chat panel |
-| `:CurvimAsk [prompt]` | Ask a question |
-| `:CurvimPlan [prompt]` | Plan changes |
-| `:CurvimAgent [prompt]` | Agent mode with review |
-| `:CurvimFix` | Fix error under cursor |
-| `:CurvimAction` | Browse quick actions |
-| `:CurvimUndoLast` | Undo last AI change |
-| `:CurvimClear` | Clear conversation |
-| `:CurvimProject` | Show project config |
-| `:CurvimInitProject` | Create project config |
-| `:CurvimHealth` | Health check |
+| `:AideToggle` | Toggle chat panel |
+| `:AideAsk [prompt]` | Ask a question |
+| `:AidePlan [prompt]` | Plan changes |
+| `:AideAgent [prompt]` | Agent mode with review |
+| `:AideFix` | Fix error under cursor |
+| `:AideAction` | Browse quick actions |
+| `:AideStop` | Stop & revert current task |
+| `:AideRevert` | Revert last task |
+| `:AideUndoLast` | Undo last AI change |
+| `:AideClear` | Clear conversation |
+| `:AideProject` | Show project config |
+| `:AideInitProject` | Create project config |
+| `:AideHealth` | Health check |
 
 ## Configuration
 
 ```lua
-require("curvim").setup({
+require("aide").setup({
   debug = false,                    -- Enable debug logging
   
   cli = {
@@ -164,6 +167,13 @@ require("curvim").setup({
     send = "<CR>",
     cancel = "<C-c>",
   },
+  
+  notifications = {
+    enabled = true,
+    on_complete = true,
+    on_error = true,
+    sound = true,
+  },
 })
 ```
 
@@ -178,10 +188,10 @@ require("curvim").setup({
 If you have Telescope installed:
 
 ```vim
-:Telescope curvim sessions    " Browse saved sessions
-:Telescope curvim actions     " Browse quick actions  
-:Telescope curvim history     " Browse conversation history
-:Telescope curvim references  " Pick file to reference
+:Telescope aide sessions    " Browse saved sessions
+:Telescope aide actions     " Browse quick actions  
+:Telescope aide history     " Browse conversation history
+:Telescope aide references  " Pick file to reference
 ```
 
 ## Troubleshooting
@@ -196,7 +206,7 @@ agent --version    # Verify it works
 Or specify the full path:
 
 ```lua
-require("curvim").setup({
+require("aide").setup({
   cli = { command = "/path/to/agent" }
 })
 ```
@@ -211,6 +221,4 @@ MIT — see [LICENSE](LICENSE)
 
 ---
 
-**[Report Issues](https://github.com/yourusername/curvim.nvim/issues)** · **[Contribute](CONTRIBUTING.md)**
-
-
+**[Report Issues](https://github.com/yourusername/aide.nvim/issues)** · **[Contribute](CONTRIBUTING.md)**

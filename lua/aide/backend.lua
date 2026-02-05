@@ -1,25 +1,25 @@
----Backend Orchestrator for Curvim
+---Backend Orchestrator for Aide
 ---Handles job spawning and delegates to configured backend for command building and parsing
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
 local uv = vim.uv or vim.loop
 
-local config = require("curvim.config")
-local interface = require("curvim.backends.interface")
+local config = require("aide.config")
+local interface = require("aide.backends.interface")
 
 -- Load available backends (they self-register)
-require("curvim.backends.cursor")
+require("aide.backends.cursor")
 
 local M = {}
 
----@alias CurvimMode "ask"|"plan"|"agent"|"debug"
+---@alias AideMode "ask"|"plan"|"agent"|"debug"
 
----@class CurvimRequest
----@field mode CurvimMode
+---@class AideRequest
+---@field mode AideMode
 ---@field prompt string
----@field context CurvimContext
+---@field context AideContext
 
----@class CurvimChunk
+---@class AideChunk
 ---@field type "text"|"thinking"|"tool_call"|"tool_result"|"file_edit"|"error"|"session"|"done"
 ---@field content? string
 ---@field file_path? string
@@ -31,33 +31,33 @@ local M = {}
 ---@field tool_output? string
 ---@field session_id? string
 
----@class CurvimResponse
+---@class AideResponse
 ---@field success boolean
----@field mode CurvimMode
----@field chunks CurvimChunk[]
----@field file_edits CurvimFileEdit[]
+---@field mode AideMode
+---@field chunks AideChunk[]
+---@field file_edits AideFileEdit[]
 ---@field error? string
 ---@field raw_output? string
 
----@class CurvimFileEdit
+---@class AideFileEdit
 ---@field file_path string
 ---@field original string
 ---@field modified string
 ---@field diff string
 ---@field status "pending"|"applied"|"rejected"
 
----@class CurvimJob
+---@class AideJob
 ---@field handle? userdata
----@field on_chunk fun(chunk: CurvimChunk)
----@field on_complete fun(response: CurvimResponse)
+---@field on_chunk fun(chunk: AideChunk)
+---@field on_complete fun(response: AideResponse)
 ---@field on_error fun(error: string)
 ---@field cancelled boolean
 
----@type CurvimJob?
+---@type AideJob?
 M.current_job = nil
 
 ---Get the current backend module
----@return CurvimBackendModule?
+---@return AideBackendModule?
 local function get_backend()
   local cfg = config.get()
   local backend_name = cfg.backend or "cursor"
@@ -93,10 +93,10 @@ function M.get_backend_name()
 end
 
 ---Run the CLI with streaming output
----@param request CurvimRequest
+---@param request AideRequest
 ---@param callbacks table
 ---@param session_id? string
----@return CurvimJob
+---@return AideJob
 function M.run(request, callbacks, session_id)
   local cfg = config.get()
   local backend = get_backend()

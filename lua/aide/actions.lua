@@ -1,16 +1,16 @@
----Quick Actions for Curvim
+---Quick Actions for Aide
 ---Predefined prompts for common tasks
 
 local M = {}
 
----@class CurvimAction
+---@class AideAction
 ---@field name string Display name
 ---@field prompt string Prompt template (use {selection} for selected code)
 ---@field mode "ask"|"plan"|"agent" Mode to run in
 ---@field icon? string Icon for display
 ---@field description? string Description for help
 
----@type table<string, CurvimAction>
+---@type table<string, AideAction>
 M.builtin = {
   explain = {
     name = "Explain",
@@ -112,25 +112,25 @@ M.builtin = {
   },
 }
 
----@type table<string, CurvimAction>
+---@type table<string, AideAction>
 M.custom = {}
 
 ---Register a custom action
 ---@param name string Action key
----@param action CurvimAction Action definition
+---@param action AideAction Action definition
 function M.register(name, action)
   M.custom[name] = action
 end
 
 ---Get all available actions
----@return table<string, CurvimAction>
+---@return table<string, AideAction>
 function M.all()
   return vim.tbl_extend("force", M.builtin, M.custom)
 end
 
 ---Get action by name
 ---@param name string
----@return CurvimAction?
+---@return AideAction?
 function M.get(name)
   return M.custom[name] or M.builtin[name]
 end
@@ -169,7 +169,7 @@ function M.expand_prompt(prompt, context)
   -- Get selection if not provided
   local selection = context.selection
   if not selection then
-    local ctx_mod = require("curvim.context")
+    local ctx_mod = require("aide.context")
     local sel = ctx_mod.get_visual_selection()
     if sel then
       selection = sel.text
@@ -220,19 +220,19 @@ end
 function M.run(name, context)
   local action = M.get(name)
   if not action then
-    vim.notify("Curvim: Unknown action '" .. name .. "'", vim.log.levels.ERROR)
+    vim.notify("Aide: Unknown action '" .. name .. "'", vim.log.levels.ERROR)
     return
   end
 
   local prompt = M.expand_prompt(action.prompt, context)
 
   if prompt == "" or prompt:match("^%s*$") then
-    vim.notify("Curvim: No code selected for action", vim.log.levels.WARN)
+    vim.notify("Aide: No code selected for action", vim.log.levels.WARN)
     return
   end
 
-  local curvim = require("curvim")
-  curvim.run(action.mode, prompt)
+  local aide = require("aide")
+  aide.run(action.mode, prompt)
 end
 
 ---Show action picker using vim.ui.select
@@ -250,7 +250,7 @@ function M.pick()
   end
 
   vim.ui.select(items, {
-    prompt = "Curvim Action:",
+    prompt = "Aide Action:",
     format_item = function(item)
       return item
     end,
@@ -291,7 +291,7 @@ function M.fix_error_under_cursor()
   end
 
   if #diagnostics == 0 then
-    vim.notify("Curvim: No diagnostics found near cursor", vim.log.levels.WARN)
+    vim.notify("Aide: No diagnostics found near cursor", vim.log.levels.WARN)
     return false
   end
 
@@ -329,8 +329,8 @@ function M.fix_error_under_cursor()
     file_path ~= "" and vim.fn.fnamemodify(file_path, ":~:.") or "unnamed"
   )
 
-  local curvim = require("curvim")
-  curvim.run("agent", prompt)
+  local aide = require("aide")
+  aide.run("agent", prompt)
   return true
 end
 
@@ -367,7 +367,7 @@ function M.setup_keymaps(opts)
     vim.keymap.set("n", lhs, callback, {
       noremap = true,
       silent = true,
-      desc = "Curvim: " .. map.desc,
+      desc = "Aide: " .. map.desc,
     })
 
     -- Visual mode
@@ -379,7 +379,7 @@ function M.setup_keymaps(opts)
     end, {
       noremap = true,
       silent = true,
-      desc = "Curvim: " .. map.desc,
+      desc = "Aide: " .. map.desc,
     })
   end
 end

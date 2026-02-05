@@ -1,12 +1,12 @@
----Health checks for Curvim
----Integrates with :checkhealth curvim
+---Health checks for Aide
+---Integrates with :checkhealth aide
 
 local M = {}
 
 ---Run health checks
----Called by :checkhealth curvim
+---Called by :checkhealth aide
 function M.check()
-  vim.health.start("curvim")
+  vim.health.start("aide")
 
   -- Check Neovim version
   M.check_neovim_version()
@@ -43,8 +43,8 @@ end
 
 ---Check backend availability
 function M.check_backend()
-  local config = require("curvim.config")
-  local backend = require("curvim.backend")
+  local config = require("aide.config")
+  local backend = require("aide.backend")
 
   local cfg = config.get()
   local backend_name = cfg.backend or "cursor"
@@ -95,7 +95,7 @@ end
 
 ---Check configuration
 function M.check_config()
-  local config = require("curvim.config")
+  local config = require("aide.config")
 
   local ok, err = pcall(function()
     config.validate()
@@ -105,8 +105,8 @@ function M.check_config()
     vim.health.ok("Configuration is valid")
   else
     vim.health.error("Configuration error: " .. tostring(err), {
-      "Check your require('curvim').setup({}) call",
-      "See :help curvim-configuration for options",
+      "Check your require('aide').setup({}) call",
+      "See :help aide-configuration for options",
     })
   end
 
@@ -122,8 +122,8 @@ end
 
 ---Check session storage
 function M.check_storage()
-  local storage = require("curvim.storage")
-  local session = require("curvim.session")
+  local storage = require("aide.storage")
+  local session = require("aide.session")
 
   local stats = session.stats()
 
@@ -151,8 +151,8 @@ end
 ---Get a summary of health status (for statusline etc.)
 ---@return table
 function M.summary()
-  local backend = require("curvim.backend")
-  local session = require("curvim.session")
+  local backend = require("aide.backend")
+  local session = require("aide.session")
 
   local cli_ok, _ = backend.check_cli()
 

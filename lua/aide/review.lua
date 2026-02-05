@@ -1,12 +1,12 @@
----Review UI for Curvim
+---Review UI for Aide
 ---Handles diff display, file-by-file review, and apply/reject actions
 
-local config = require("curvim.config")
+local config = require("aide.config")
 
 local M = {}
 
 ---@class ReviewState
----@field file_edits CurvimFileEdit[]
+---@field file_edits AideFileEdit[]
 ---@field current_index number
 ---@field original_win? number
 ---@field modified_win? number
@@ -35,12 +35,12 @@ local function setup_highlights()
     end
   end
 
-  hl("CurvimReviewPending", { link = "DiagnosticWarn" })
-  hl("CurvimReviewApplied", { link = "DiagnosticOk" })
-  hl("CurvimReviewRejected", { link = "DiagnosticError" })
-  hl("CurvimReviewFile", { link = "Directory" })
-  hl("CurvimReviewHeader", { link = "Title" })
-  hl("CurvimReviewHelp", { link = "Comment" })
+  hl("AideReviewPending", { link = "DiagnosticWarn" })
+  hl("AideReviewApplied", { link = "DiagnosticOk" })
+  hl("AideReviewRejected", { link = "DiagnosticError" })
+  hl("AideReviewFile", { link = "Directory" })
+  hl("AideReviewHeader", { link = "Title" })
+  hl("AideReviewHelp", { link = "Comment" })
 end
 
 ---Create the file list buffer
@@ -51,9 +51,9 @@ local function create_list_buffer()
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "curvim_review"
+  vim.bo[buf].filetype = "aide_review"
 
-  vim.api.nvim_buf_set_name(buf, "curvim://review")
+  vim.api.nvim_buf_set_name(buf, "aide://review")
 
   return buf
 end
@@ -125,26 +125,26 @@ local function refresh_list()
   vim.bo[M.state.list_buf].modifiable = false
 
   -- Apply highlights
-  local ns = vim.api.nvim_create_namespace("curvim_review")
+  local ns = vim.api.nvim_create_namespace("aide_review")
   vim.api.nvim_buf_clear_namespace(M.state.list_buf, ns, 0, -1)
 
   local cfg = config.get()
   for i, line in ipairs(lines) do
     if line:match("Review Changes") then
-      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "CurvimReviewHeader", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "AideReviewHeader", i - 1, 0, -1)
     elseif line:match("Actions:") or line:match("Navigate:") or line:match("Files %(%d") then
       vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "Title", i - 1, 0, -1)
     elseif line:match("pending") and line:match("applied") then
-      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "CurvimReviewHelp", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "AideReviewHelp", i - 1, 0, -1)
     elseif line:match("^%s+[axAXjklhqT]") then
       -- Keymap help line
       vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "Comment", i - 1, 0, -1)
     elseif line:match(cfg.ui.icons.success) then
-      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "CurvimReviewApplied", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "AideReviewApplied", i - 1, 0, -1)
     elseif line:match(cfg.ui.icons.error) then
-      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "CurvimReviewRejected", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "AideReviewRejected", i - 1, 0, -1)
     elseif line:match(cfg.ui.icons.pending) then
-      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "CurvimReviewPending", i - 1, 0, -1)
+      vim.api.nvim_buf_add_highlight(M.state.list_buf, ns, "AideReviewPending", i - 1, 0, -1)
     end
   end
 
@@ -224,7 +224,7 @@ local function create_temp_buffer(content, file_path, suffix)
     end
   end
 
-  vim.api.nvim_buf_set_name(buf, string.format("curvim://%s/%s", suffix, file_path))
+  vim.api.nvim_buf_set_name(buf, string.format("aide://%s/%s", suffix, file_path))
 
   local lines = vim.split(content, "\n", { plain = true })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -341,7 +341,7 @@ function M.apply(index)
   end
 
   -- Push to undo stack before applying
-  local undo = require("curvim.undo")
+  local undo = require("aide.undo")
   undo.push(edit.file_path, edit.original, edit.modified, "Agent edit")
 
   -- Write the modified content to file
@@ -469,7 +469,7 @@ local function setup_keymaps(buf)
 end
 
 ---Open the review UI with file edits
----@param file_edits CurvimFileEdit[]
+---@param file_edits AideFileEdit[]
 function M.open(file_edits)
   if #file_edits == 0 then
     vim.notify("No file changes to review", vim.log.levels.INFO)
@@ -599,7 +599,7 @@ end
 
 ---Open review for uncommitted git changes
 function M.review_git_changes()
-  local context = require("curvim.context")
+  local context = require("aide.context")
   local root = context.get_project_root()
 
   -- Get list of modified files from git
@@ -611,12 +611,12 @@ function M.review_git_changes()
   end
 
   if vim.v.shell_error ~= 0 then
-    vim.notify("Curvim: Not a git repository", vim.log.levels.WARN)
+    vim.notify("Aide: Not a git repository", vim.log.levels.WARN)
     return
   end
 
   if #result == 0 then
-    vim.notify("Curvim: No uncommitted changes", vim.log.levels.INFO)
+    vim.notify("Aide: No uncommitted changes", vim.log.levels.INFO)
     return
   end
 
@@ -653,7 +653,7 @@ function M.review_git_changes()
   end
 
   if #file_edits == 0 then
-    vim.notify("Curvim: No changes to review", vim.log.levels.INFO)
+    vim.notify("Aide: No changes to review", vim.log.levels.INFO)
     return
   end
 
@@ -662,14 +662,14 @@ end
 
 ---Show a quick git diff in a floating window
 function M.quick_diff()
-  local context = require("curvim.context")
+  local context = require("aide.context")
   local root = context.get_project_root()
 
   -- Get full diff
   local diff = vim.fn.system("git -C " .. vim.fn.shellescape(root) .. " diff --color=never 2>/dev/null")
 
   if vim.v.shell_error ~= 0 then
-    vim.notify("Curvim: Not a git repository", vim.log.levels.WARN)
+    vim.notify("Aide: Not a git repository", vim.log.levels.WARN)
     return
   end
 
@@ -678,7 +678,7 @@ function M.quick_diff()
   end
 
   if diff == "" then
-    vim.notify("Curvim: No changes to show", vim.log.levels.INFO)
+    vim.notify("Aide: No changes to show", vim.log.levels.INFO)
     return
   end
 

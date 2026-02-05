@@ -1,6 +1,6 @@
-local config = require("curvim.config")
+local config = require("aide.config")
 
-describe("curvim.config", function()
+describe("aide.config", function()
   before_each(function()
     -- Reset config to defaults before each test
     config.options = vim.deepcopy(config.defaults)

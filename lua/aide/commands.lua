@@ -1,4 +1,4 @@
----Slash Commands for Curvim
+---Slash Commands for Aide
 ---Parses /command syntax in prompts and expands to full actions
 
 local M = {}

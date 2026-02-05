@@ -1,11 +1,11 @@
----Curvim - Cursor Agent workflows in Neovim
----@module curvim
+---Aide - Cursor Agent workflows in Neovim
+---@module aide
 
 local M = {}
 
 M._initialized = false
 
----Setup curvim with user configuration
+---Setup aide with user configuration
 ---@param opts? table User configuration options
 function M.setup(opts)
   if M._initialized then
@@ -13,24 +13,28 @@ function M.setup(opts)
   end
 
   -- Load and setup config
-  local config = require("curvim.config")
+  local config = require("aide.config")
   config.setup(opts)
 
   -- Initialize session manager
-  local session = require("curvim.session")
+  local session = require("aide.session")
   session.init()
 
   -- Setup highlights
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   ui.setup_highlights()
 
   -- Setup inline module
-  local inline = require("curvim.inline")
+  local inline = require("aide.inline")
   inline.setup()
 
-  -- Note: Telescope extension is at lua/telescope/_extensions/curvim.lua
+  -- Setup desktop notifications focus tracking
+  local notify = require("aide.notify")
+  notify.setup_focus_tracking()
+
+  -- Note: Telescope extension is at lua/telescope/_extensions/aide.lua
   -- After creating new files, restart Neovim for Lua loader to pick them up
-  -- Or use the commands: :CurvimSessions, :CurvimActions, :CurvimHistory, :CurvimReferences
+  -- Or use the commands: :AideSessions, :AideActions, :AideHistory, :AideReferences
 
   -- Setup global keymaps
   M.setup_keymaps()
@@ -40,21 +44,21 @@ end
 
 ---Setup global keymaps
 function M.setup_keymaps()
-  local config = require("curvim.config")
+  local config = require("aide.config")
   local cfg = config.get()
 
   -- Global toggle keymap
   if cfg.keymaps.toggle then
     vim.keymap.set("n", cfg.keymaps.toggle, function()
       M.toggle()
-    end, { noremap = true, silent = true, desc = "Toggle Curvim panel" })
+    end, { noremap = true, silent = true, desc = "Toggle Aide panel" })
 
     vim.keymap.set("v", cfg.keymaps.toggle, function()
       -- Exit visual mode first to set marks
       local esc = vim.api.nvim_replace_termcodes("<Esc>", true, false, true)
       vim.api.nvim_feedkeys(esc, "x", false)
       M.toggle()
-    end, { noremap = true, silent = true, desc = "Toggle Curvim panel with selection" })
+    end, { noremap = true, silent = true, desc = "Toggle Aide panel with selection" })
   end
 end
 
@@ -62,20 +66,20 @@ end
 ---@param mode "ask"|"plan"|"agent"
 ---@param prompt string
 function M.run(mode, prompt)
-  local backend = require("curvim.backend")
-  local ui = require("curvim.ui")
-  local context = require("curvim.context")
-  local session = require("curvim.session")
-  local review = require("curvim.review")
-  local config = require("curvim.config")
-  local references = require("curvim.references")
-  local multifile = require("curvim.multifile")
-  local project = require("curvim.project")
+  local backend = require("aide.backend")
+  local ui = require("aide.ui")
+  local context = require("aide.context")
+  local session = require("aide.session")
+  local review = require("aide.review")
+  local config = require("aide.config")
+  local references = require("aide.references")
+  local multifile = require("aide.multifile")
+  local project = require("aide.project")
 
   -- Check CLI availability
   local ok, err = backend.check_cli()
   if not ok then
-    vim.notify("Curvim: " .. err, vim.log.levels.ERROR)
+    vim.notify("Aide: " .. err, vim.log.levels.ERROR)
     return
   end
 
@@ -167,18 +171,19 @@ function M.run(mode, prompt)
   })
   ui.increment_message_count()
 
-  -- Show user prompt in UI
+  -- Show user prompt in UI (compact, single line for short prompts)
   local cfg = config.get()
-  ui.append_line(cfg.ui.icons[mode] .. " You:")
-  ui.append_line(prompt)
+  local short_prompt = prompt:gsub("\n", " "):sub(1, 60)
+  if #prompt > 60 then short_prompt = short_prompt .. "..." end
+  ui.append_line("› " .. short_prompt)
   ui.append_line("")
 
   -- Expand @mcp: references
-  local mcp = require("curvim.mcp")
+  local mcp = require("aide.mcp")
   prompt = mcp.expand_references(prompt)
 
   -- Create request
-  ---@type CurvimRequest
+  ---@type AideRequest
   local request = {
     mode = mode,
     prompt = prompt,
@@ -190,24 +195,25 @@ function M.run(mode, prompt)
   local has_response = false
   local last_tool = nil
   local tool_count = 0
+  local start_time = vim.loop.now() -- Track task duration
+
+  -- Store original prompt for notification context (truncated)
+  local original_prompt = prompt:sub(1, 100)
+
+  -- Start an undo session to group all changes from this task
+  local undo = require("aide.undo")
+  local undo_session_id = undo.start_session(string.format("%s: %s", mode, original_prompt:sub(1, 50)))
 
   -- Run the backend with session ID
   backend.run(request, {
-    ---@param chunk CurvimChunk
+    ---@param chunk AideChunk
     on_chunk = function(chunk)
       if chunk.type == "text" then
         local content = chunk.content or ""
         if content ~= "" then
-          -- If we were thinking, end thinking section and add separator
+          -- If we were thinking, end thinking section (no separator - cleaner)
           if is_thinking and not has_response then
             ui.end_thinking()
-            ui.append_line("")
-            ui.append_line("───────────────────────────────")
-            ui.append_line("")
-          end
-          -- Show tool summary if we had tools
-          if tool_count > 0 and not has_response then
-            ui.append_line("")
           end
           is_thinking = false
           has_response = true
@@ -292,7 +298,7 @@ function M.run(mode, prompt)
           is_thinking = false
         end
         ui.set_thinking(false)
-        ui.append_line("📝 " .. (chunk.file_path or "file"))
+        -- Don't show file paths inline - they're in the tool summary and review UI
       elseif chunk.type == "error" then
         ui.set_thinking(false)
         ui.append_line("")
@@ -308,12 +314,11 @@ function M.run(mode, prompt)
       end
     end,
 
-    ---@param response CurvimResponse
+    ---@param response AideResponse
     on_complete = function(response)
       ui.set_busy(false)
       ui.set_thinking(false)
-      ui.append_line("")
-      ui.append_line(cfg.ui.icons.success .. " Done")
+      -- Clean completion - no verbose "Done" message (status shown in winbar)
 
       -- Add assistant response to history
       local text_content = ""
@@ -330,23 +335,32 @@ function M.run(mode, prompt)
       })
       ui.increment_message_count()
 
+      -- Send desktop notification if enabled
+      if cfg.notifications.on_complete then
+        local notify = require("aide.notify")
+        local duration = (vim.loop.now() - start_time) / 1000 -- Convert to seconds
+        notify.task_complete(mode, true, {
+          project = vim.fn.fnamemodify(ctx.project_root, ":t"),
+          prompt = original_prompt,
+          duration = duration,
+          file_count = #response.file_edits,
+        })
+      end
+
       -- If plan mode and has content, auto-open plan editor
       if mode == "plan" and text_content ~= "" then
-        ui.append_line("")
-        ui.append_line("📝 Plan ready. Opening editor...")
-
         vim.defer_fn(function()
           ui.open_plan_editor(text_content)
-        end, 500)
+        end, 300)
       -- If agent mode and there are file edits, show review UI
       elseif mode == "agent" and #response.file_edits > 0 then
-        ui.append_line("")
-        ui.append_line(string.format("📋 %d file(s) to review. Opening review UI...", #response.file_edits))
-
         vim.defer_fn(function()
           review.open(response.file_edits)
-        end, 500)
+        end, 300)
       end
+
+      -- End the undo session
+      undo.end_session()
     end,
 
     ---@param error_msg string
@@ -356,15 +370,29 @@ function M.run(mode, prompt)
       ui.append_line("")
       ui.append_line(cfg.ui.icons.error .. " Error: " .. error_msg)
 
+      -- Send desktop notification for errors
+      if cfg.notifications.on_error then
+        local notify = require("aide.notify")
+        local duration = (vim.loop.now() - start_time) / 1000
+        notify.task_complete(mode, false, {
+          project = vim.fn.fnamemodify(ctx.project_root, ":t"),
+          prompt = original_prompt,
+          duration = duration,
+        })
+      end
+
       -- Parse common errors
       if error_msg:match("not found") or error_msg:match("ENOENT") then
         ui.append_line("")
         ui.append_line("Make sure the 'agent' CLI is installed and on your PATH.")
-        ui.append_line("See :help curvim-setup for installation instructions.")
+        ui.append_line("See :help aide-setup for installation instructions.")
       elseif error_msg:match("auth") or error_msg:match("401") or error_msg:match("403") then
         ui.append_line("")
         ui.append_line("Authentication error. Please log in to Cursor.")
       end
+
+      -- End the undo session
+      undo.end_session()
     end,
   }, session_id)
 end
@@ -414,64 +442,127 @@ end
 ---Toggle the chat panel
 ---@param mode? "ask"|"plan"|"agent" Optional mode to set when opening
 function M.toggle(mode)
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   ui.toggle(mode)
 end
 
 ---Open the chat panel
 ---@param mode? "ask"|"plan"|"agent" Optional mode to set
 function M.open(mode)
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   ui.open(mode)
 end
 
 ---Close the chat panel
 function M.close()
-  local ui = require("curvim.ui")
+  local ui = require("aide.ui")
   ui.close()
 end
 
 ---Cancel the current running request
 function M.cancel()
-  local backend = require("curvim.backend")
-  local ui = require("curvim.ui")
+  local backend = require("aide.backend")
+  local ui = require("aide.ui")
+  local undo = require("aide.undo")
 
   backend.cancel()
+  undo.end_session() -- End any active undo session
+  ui.set_busy(false)
   ui.set_thinking(false)
   ui.append_line("")
   ui.append_line("Cancelled.")
 end
 
+---Stop the current request AND revert all changes from this task
+---@return number Number of files reverted
+function M.stop()
+  local backend = require("aide.backend")
+  local ui = require("aide.ui")
+  local undo = require("aide.undo")
+
+  -- First cancel the running operation
+  backend.cancel()
+  ui.set_busy(false)
+  ui.set_thinking(false)
+
+  -- Get the current session's changes
+  local current_session = undo.get_current_session()
+  local count = 0
+  local files = {}
+
+  if current_session then
+    count, files = undo.undo_session(current_session)
+    undo.end_session()
+  else
+    -- If no active session, try to revert the last completed session
+    count, files = undo.undo_last_session()
+  end
+
+  ui.append_line("")
+  if count > 0 then
+    ui.append_line(string.format("⏹ Stopped and reverted %d file(s):", count))
+    for _, file in ipairs(files) do
+      ui.append_line("  ↩ " .. file)
+    end
+  else
+    ui.append_line("⏹ Stopped. No changes to revert.")
+  end
+
+  return count
+end
+
+---Revert all changes from the last completed task
+---@return number Number of files reverted
+function M.revert()
+  local undo = require("aide.undo")
+  local ui = require("aide.ui")
+
+  local count, files = undo.undo_last_session()
+
+  if count > 0 then
+    ui.append_line("")
+    ui.append_line(string.format("↩ Reverted %d file(s):", count))
+    for _, file in ipairs(files) do
+      ui.append_line("  ↩ " .. file)
+    end
+    vim.notify(string.format("Aide: Reverted %d file(s)", count), vim.log.levels.INFO)
+  else
+    vim.notify("Aide: No changes to revert", vim.log.levels.INFO)
+  end
+
+  return count
+end
+
 ---Clear conversation history for current project
 function M.clear_history()
-  local context = require("curvim.context")
-  local session = require("curvim.session")
-  local ui = require("curvim.ui")
+  local context = require("aide.context")
+  local session = require("aide.session")
+  local ui = require("aide.ui")
   local root = context.get_project_root()
   session.clear(root)
   ui.reset_message_count()
-  vim.notify("Curvim: Conversation cleared (new session)", vim.log.levels.INFO)
+  vim.notify("Aide: Conversation cleared (new session)", vim.log.levels.INFO)
 end
 
 ---Get plugin health status
 ---@return table
 function M.health()
-  local health_mod = require("curvim.health")
+  local health_mod = require("aide.health")
   return health_mod.summary()
 end
 
 ---Get available backends
 ---@return string[]
 function M.list_backends()
-  local backend = require("curvim.backend")
+  local backend = require("aide.backend")
   return backend.list_backends()
 end
 
 ---Get session info for current project
 ---@return table?
 function M.session_info()
-  local context = require("curvim.context")
-  local session = require("curvim.session")
+  local context = require("aide.context")
+  local session = require("aide.session")
   local root = context.get_project_root()
   return session.info(root)
 end

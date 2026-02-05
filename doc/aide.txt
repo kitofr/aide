@@ -1,32 +1,33 @@
-*curvim.txt*    Cursor Agent workflows in Neovim
+*aide.txt*    Cursor Agent workflows in Neovim
 
 ==============================================================================
-CONTENTS                                                      *curvim-contents*
+CONTENTS                                                      *aide-contents*
 
-    1. Introduction ............................ |curvim-introduction|
-    2. Requirements ............................ |curvim-requirements|
-    3. Installation ............................ |curvim-installation|
-    4. Setup ................................... |curvim-setup|
-    5. Commands ................................ |curvim-commands|
-    6. Modes ................................... |curvim-modes|
-    7. Slash Commands .......................... |curvim-slash-commands|
-    8. File References ......................... |curvim-references|
-    9. Quick Actions ........................... |curvim-actions|
-   10. Keymaps ................................. |curvim-keymaps|
-   11. Plan Editor ............................. |curvim-plan-editor|
-   12. Review UI ............................... |curvim-review|
-   13. Undo System ............................. |curvim-undo|
-   14. Project Configuration ................... |curvim-project|
-   15. MCP Integration ......................... |curvim-mcp|
-   16. Telescope Integration ................... |curvim-telescope|
-   17. Configuration ........................... |curvim-configuration|
-   18. API ..................................... |curvim-api|
-   19. Troubleshooting ......................... |curvim-troubleshooting|
+    1. Introduction ............................ |aide-introduction|
+    2. Requirements ............................ |aide-requirements|
+    3. Installation ............................ |aide-installation|
+    4. Setup ................................... |aide-setup|
+    5. Commands ................................ |aide-commands|
+    6. Modes ................................... |aide-modes|
+    7. Slash Commands .......................... |aide-slash-commands|
+    8. File References ......................... |aide-references|
+    9. Quick Actions ........................... |aide-actions|
+   10. Keymaps ................................. |aide-keymaps|
+   11. Plan Editor ............................. |aide-plan-editor|
+   12. Review UI ............................... |aide-review|
+   13. Undo System ............................. |aide-undo|
+   14. Project Configuration ................... |aide-project|
+   15. MCP Integration ......................... |aide-mcp|
+   16. Telescope Integration ................... |aide-telescope|
+   17. Configuration ........................... |aide-configuration|
+   18. Notifications ........................... |aide-notifications|
+   19. API ..................................... |aide-api|
+   20. Troubleshooting ......................... |aide-troubleshooting|
 
 ==============================================================================
-1. INTRODUCTION                                           *curvim-introduction*
+1. INTRODUCTION                                           *aide-introduction*
 
-Curvim brings Cursor Agent-style AI workflows into Neovim. It provides four
+Aide brings Cursor Agent-style AI workflows into Neovim. It provides four
 modes for interacting with AI:
 
 - Ask: Question & Answer mode (no file edits)
@@ -34,7 +35,7 @@ modes for interacting with AI:
 - Agent: Full agent mode (proposes edits with review UI)
 - Debug: Like Ask, but with diagnostic context included
 
-Curvim integrates with the Cursor CLI (`agent`) and provides a polished UI
+Aide integrates with the Cursor CLI (`agent`) and provides a polished UI
 for streaming output, mode switching, and safe file editing with diff review.
 
 Key features:
@@ -47,7 +48,7 @@ Key features:
 - MCP (Model Context Protocol) support
 
 ==============================================================================
-2. REQUIREMENTS                                           *curvim-requirements*
+2. REQUIREMENTS                                           *aide-requirements*
 
 - Neovim >= 0.9.0 (0.10+ recommended for vim.uv support)
 - Cursor CLI (`agent` command on PATH)
@@ -55,32 +56,32 @@ Key features:
 - Optional: Telescope.nvim for enhanced file picking
 
 ==============================================================================
-3. INSTALLATION                                           *curvim-installation*
+3. INSTALLATION                                           *aide-installation*
 
 Using lazy.nvim: >lua
     {
-      "yourusername/curvim.nvim",
+      "yourusername/aide.nvim",
       config = function()
-        require("curvim").setup()
+        require("aide").setup()
       end,
     }
 <
 
 Using packer.nvim: >lua
     use {
-      "yourusername/curvim.nvim",
+      "yourusername/aide.nvim",
       config = function()
-        require("curvim").setup()
+        require("aide").setup()
       end
     }
 <
 
 ==============================================================================
-4. SETUP                                                       *curvim-setup*
+4. SETUP                                                       *aide-setup*
 
 Call the setup function in your Neovim configuration: >lua
 
-    require("curvim").setup({
+    require("aide").setup({
       -- All options are optional
       cli = {
         command = "agent",       -- CLI command name
@@ -105,110 +106,121 @@ Call the setup function in your Neovim configuration: >lua
 <
 
 ==============================================================================
-5. COMMANDS                                                   *curvim-commands*
+5. COMMANDS                                                   *aide-commands*
 
-                                                                  *:CurvimAsk*
-:CurvimAsk [prompt]
-    Open Curvim in Ask mode. Answers questions without making any edits.
+                                                                  *:AideAsk*
+:AideAsk [prompt]
+    Open Aide in Ask mode. Answers questions without making any edits.
 
-                                                                 *:CurvimPlan*
-:CurvimPlan [prompt]
-    Open Curvim in Plan mode. Shows what would be done without making edits.
+                                                                 *:AidePlan*
+:AidePlan [prompt]
+    Open Aide in Plan mode. Shows what would be done without making edits.
 
-                                                                *:CurvimAgent*
-:CurvimAgent [prompt]
-    Open Curvim in Agent mode. Proposes file edits with review UI.
+                                                                *:AideAgent*
+:AideAgent [prompt]
+    Open Aide in Agent mode. Proposes file edits with review UI.
 
-                                                               *:CurvimToggle*
-:CurvimToggle
-    Toggle the Curvim chat panel open/closed.
+                                                               *:AideToggle*
+:AideToggle
+    Toggle the Aide chat panel open/closed.
 
-                                                                  *:CurvimFix*
-:CurvimFix
+                                                                  *:AideFix*
+:AideFix
     Fix the diagnostic error under the cursor using Agent mode.
 
-                                                               *:CurvimAction*
-:CurvimAction [name]
+                                                               *:AideAction*
+:AideAction [name]
     Run a quick action. Opens picker if no name given.
 
-                                                                 *:CurvimUndo*
-:CurvimUndo
+                                                                 *:AideUndo*
+:AideUndo
     Open undo history picker (requires Telescope).
 
-                                                             *:CurvimUndoLast*
-:CurvimUndoLast
+                                                             *:AideUndoLast*
+:AideUndoLast
     Undo the most recent AI change.
 
-                                                               *:CurvimCancel*
-:CurvimCancel
-    Cancel the currently running request.
+                                                               *:AideCancel*
+:AideCancel
+    Cancel the currently running request. Does NOT revert changes.
 
-                                                                *:CurvimClear*
-:CurvimClear
+                                                                 *:AideStop*
+:AideStop
+    Stop the current request AND revert all file changes made during this
+    task. Use this when you want to completely abort and undo what the
+    agent has done.
+
+                                                               *:AideRevert*
+:AideRevert
+    Revert all file changes from the last completed task. Useful when you
+    realize after the fact that you don't want the changes the agent made.
+
+                                                                *:AideClear*
+:AideClear
     Clear conversation history for the current project.
 
-                                                              *:CurvimContext*
-:CurvimContext {subcmd}
+                                                              *:AideContext*
+:AideContext {subcmd}
     Manage multi-file context. Subcommands:
     - add {file}    Add a file to context
     - show          Show current context
     - buffers       Add all open buffers
     - clear         Clear context
 
-                                                          *:CurvimExecutePlan*
-:CurvimExecutePlan
+                                                          *:AideExecutePlan*
+:AideExecutePlan
     Execute a plan from the current buffer (plan editor).
-    See |curvim-plan-editor| for the plan editing workflow.
+    See |aide-plan-editor| for the plan editing workflow.
 
-                                                              *:CurvimProject*
-:CurvimProject
+                                                              *:AideProject*
+:AideProject
     Show current project configuration.
 
-                                                          *:CurvimInitProject*
-:CurvimInitProject [format]
+                                                          *:AideInitProject*
+:AideInitProject [format]
     Create a project configuration file.
     Format can be "json" (default) or "text".
 
-                                                                  *:CurvimMCP*
-:CurvimMCP
+                                                                  *:AideMCP*
+:AideMCP
     Show configured MCP servers.
-:CurvimMCP!
+:AideMCP!
     Open Telescope picker for MCP servers.
 
-                                                            *:CurvimResources*
-:CurvimResources
+                                                            *:AideResources*
+:AideResources
     Browse MCP resources.
 
-                                                               *:CurvimReview*
-:CurvimReview
+                                                               *:AideReview*
+:AideReview
     Open/close the review UI for pending file changes.
 
-                                                               *:CurvimHealth*
-:CurvimHealth
-    Show Curvim health status including CLI availability.
+                                                               *:AideHealth*
+:AideHealth
+    Show Aide health status including CLI availability.
 
 ==============================================================================
-6. MODES                                                       *curvim-modes*
+6. MODES                                                       *aide-modes*
 
-Curvim has four distinct modes. Cycle with <S-Tab> in the chat panel.
+Aide has four distinct modes. Cycle with <S-Tab> in the chat panel.
 
-                                                              *curvim-mode-ask*
+                                                              *aide-mode-ask*
 ASK MODE (󰘥)
     Question and answer mode. The AI responds to your questions but does
     not propose or make any file changes.
 
-                                                             *curvim-mode-plan*
+                                                             *aide-mode-plan*
 PLAN MODE (󰙅)
     Planning mode. The AI explains what it would do to accomplish a task
     but does not actually make changes. When the plan completes, it opens
-    in an editable buffer (see |curvim-plan-editor|).
+    in an editable buffer (see |aide-plan-editor|).
 
-                                                            *curvim-mode-agent*
+                                                            *aide-mode-agent*
 AGENT MODE (󰚩) — Default
     Full agent mode. The AI proposes concrete file edits that are shown
     in a review UI before applying. Changes are NEVER applied automatically.
 
-                                                            *curvim-mode-debug*
+                                                            *aide-mode-debug*
 DEBUG MODE ()
     Like Ask mode, but automatically includes debugging context:
     - Current file diagnostics (errors, warnings)
@@ -216,7 +228,7 @@ DEBUG MODE ()
     - Project root
 
 ==============================================================================
-7. SLASH COMMANDS                                       *curvim-slash-commands*
+7. SLASH COMMANDS                                       *aide-slash-commands*
 
 Type these in the chat input for quick actions:
 
@@ -235,7 +247,7 @@ Usage: `/command [additional instructions]`
 Example: `/fix make it handle null values gracefully`
 
 ==============================================================================
-8. FILE REFERENCES                                         *curvim-references*
+8. FILE REFERENCES                                         *aide-references*
 
 Reference files in your prompts using `@` or `#`:
 >
@@ -249,7 +261,7 @@ Supports:
 - Directories: `@src/components/`
 - Glob patterns: `@**/*.ts`
 
-                                                       *curvim-file-picker*
+                                                       *aide-file-picker*
 TELESCOPE FILE PICKER~
 
 Double-tap `@@` or `##` in the input field to open a Telescope file picker.
@@ -263,14 +275,14 @@ If no file reference is included in your prompt, the current active buffer
 is automatically included as context.
 
 ==============================================================================
-9. QUICK ACTIONS                                             *curvim-actions*
+9. QUICK ACTIONS                                             *aide-actions*
 
 Quick actions are pre-defined prompts for common tasks.
 
-:CurvimAction                                                *:CurvimAction*
+:AideAction                                                *:AideAction*
     Opens a picker with all available actions.
 
-:CurvimFix                                                      *:CurvimFix*
+:AideFix                                                      *:AideFix*
     Fixes the diagnostic error under your cursor.
 
 Built-in actions:
@@ -286,7 +298,7 @@ Built-in actions:
 - Security    — Check for vulnerabilities
 
 ==============================================================================
-10. KEYMAPS                                                   *curvim-keymaps*
+10. KEYMAPS                                                   *aide-keymaps*
 
 GLOBAL~
     <leader>cc      Toggle chat panel (configurable)
@@ -301,6 +313,8 @@ CHAT PANEL~
     T               Toggle thinking details
     m               Change model
     gc              Continue interrupted task
+    gs              Stop and revert current task (:AideStop)
+    gu              Revert last task (:AideRevert)
 
 INPUT FIELD~
     @@              Open file picker (double-tap)
@@ -327,17 +341,17 @@ REVIEW UI~
     q               Close review UI
 
 ==============================================================================
-11. PLAN EDITOR                                           *curvim-plan-editor*
+11. PLAN EDITOR                                           *aide-plan-editor*
 
 When Plan mode completes, the generated plan opens in an editable buffer.
 This allows you to review and modify the plan before execution.
 
 WORKFLOW~
-    1. Run a prompt in Plan mode (or use :CurvimBuild)
+    1. Run a prompt in Plan mode (or use :AideBuild)
     2. AI generates a plan
     3. Plan opens in a new buffer (markdown format)
     4. Edit the plan as needed
-    5. Execute with <leader>x or :CurvimExecutePlan
+    5. Execute with <leader>x or :AideExecutePlan
     6. Or close with q to discard
 
 PLAN EDITOR KEYMAPS~
@@ -351,7 +365,7 @@ Agent mode takes over and processes the plan, proposing file changes
 through the Review UI.
 
 ==============================================================================
-12. REVIEW UI                                                  *curvim-review*
+12. REVIEW UI                                                  *aide-review*
 
 When Agent mode completes with file changes, the Review UI opens in a new tab.
 
@@ -377,26 +391,69 @@ SAFETY~
     - Applied changes write to disk and reload buffers
 
 ==============================================================================
-13. UNDO SYSTEM                                                  *curvim-undo*
+13. UNDO SYSTEM                                                  *aide-undo*
 
-Curvim maintains an undo stack for AI changes that persists across restarts.
+Aide maintains an undo stack for AI changes that persists across restarts.
+Changes are grouped by session/task, allowing you to revert entire tasks.
 
-:CurvimUndoLast                                            *:CurvimUndoLast*
-    Instantly revert the most recent AI change.
+COMMANDS~
 
-:CurvimUndo                                                    *:CurvimUndo*
-    Open Telescope picker to browse and select from undo history.
+:AideStop                                                    *:AideStop*
+    Stop the current running task AND revert all changes it made.
+    This is the "panic button" - use it when you want to abort completely.
 
-The undo stack is stored in `~/.local/share/nvim/curvim/`.
+:AideRevert                                                *:AideRevert*
+    Revert all changes from the last completed task.
+    Use when you realize you don't want the agent's changes.
+
+:AideUndoLast                                            *:AideUndoLast*
+    Revert the single most recent file change (any task).
+
+:AideUndo                                                    *:AideUndo*
+    Open a picker to browse and select from undo history.
+
+SESSION TRACKING~
+
+Changes are automatically grouped by task. When you run a prompt, all
+file changes during that task are linked together. This means:
+
+- :AideStop reverts ALL files changed in the current task
+- :AideRevert reverts ALL files changed in the last task
+- :AideUndoLast reverts just ONE file at a time
+
+STORAGE~
+
+The undo stack is stored in `~/.local/share/nvim/aide/` and persists
+across Neovim restarts. Maximum 50 changes are kept.
+
+WORKFLOW EXAMPLES~
+
+Scenario: Agent is making unwanted changes mid-task
+>
+    :AideStop
+<
+    Cancels the task and reverts all files it changed.
+
+Scenario: Task completed, but you don't like the result
+>
+    :AideRevert
+<
+    Reverts all files from that task to their original state.
+
+Scenario: You applied changes but want to undo one specific file
+>
+    :AideUndo
+<
+    Opens picker to select which change to revert.
 
 ==============================================================================
-14. PROJECT CONFIGURATION                                     *curvim-project*
+14. PROJECT CONFIGURATION                                     *aide-project*
 
 Create project-specific instructions that are included in every prompt.
 
 CONFIGURATION FILES~
-    `.curvim`        Plain text or JSON
-    `curvim.json`    JSON format
+    `.aide`        Plain text or JSON
+    `aide.json`    JSON format
     `.cursorrules`   Cursor compatibility
 
 JSON FORMAT~
@@ -410,25 +467,25 @@ JSON FORMAT~
 
 PLAIN TEXT FORMAT~
 >
-    # .curvim
+    # .aide
     You are working on a Neovim plugin written in Lua.
     Follow Neovim API conventions and use LuaCATS annotations.
 <
 
 COMMANDS~
-    :CurvimInitProject           Create new project config
-    :CurvimInitProject text      Create plain text format
-    :CurvimProject               View current config
+    :AideInitProject           Create new project config
+    :AideInitProject text      Create plain text format
+    :AideProject               View current config
 
 ==============================================================================
-15. MCP INTEGRATION                                              *curvim-mcp*
+15. MCP INTEGRATION                                              *aide-mcp*
 
 MCP (Model Context Protocol) allows AI to connect to external tools.
 
-Curvim reads MCP configuration from Cursor's config files and makes
+Aide reads MCP configuration from Cursor's config files and makes
 servers available to the agent.
 
-:CurvimMCP                                                      *:CurvimMCP*
+:AideMCP                                                      *:AideMCP*
     Show configured MCP servers with status.
 
 USING MCP IN PROMPTS~
@@ -441,33 +498,33 @@ USING MCP IN PROMPTS~
 The `@mcp:servername` syntax expands to "using the servername MCP server".
 
 ==============================================================================
-16. TELESCOPE INTEGRATION                                   *curvim-telescope*
+16. TELESCOPE INTEGRATION                                   *aide-telescope*
 
-If Telescope is installed, Curvim provides custom pickers:
+If Telescope is installed, Aide provides custom pickers:
 
-:Telescope curvim sessions                           *telescope-curvim-sessions*
+:Telescope aide sessions                           *telescope-aide-sessions*
     Browse saved sessions across projects.
 
-:Telescope curvim actions                             *telescope-curvim-actions*
+:Telescope aide actions                             *telescope-aide-actions*
     Browse and run quick actions.
 
-:Telescope curvim history                             *telescope-curvim-history*
+:Telescope aide history                             *telescope-aide-history*
     Browse conversation history for current project.
 
-:Telescope curvim references                       *telescope-curvim-references*
+:Telescope aide references                       *telescope-aide-references*
     Pick a file to reference in your prompt.
 
 LOADING THE EXTENSION~
 >lua
-    require("telescope").load_extension("curvim")
+    require("telescope").load_extension("aide")
 <
 
 ==============================================================================
-17. CONFIGURATION                                        *curvim-configuration*
+17. CONFIGURATION                                        *aide-configuration*
 
 COMPLETE CONFIGURATION EXAMPLE~
 >lua
-    require("curvim").setup({
+    require("aide").setup({
       debug = false,
       backend = "cursor",
       
@@ -505,51 +562,111 @@ COMPLETE CONFIGURATION EXAMPLE~
         apply_all = "A",
         reject_all = "X",
       },
+
+      notifications = {
+        enabled = true,           -- Desktop notifications when unfocused
+        sound = true,             -- Play sound (macOS only)
+        on_complete = true,       -- Notify when task completes
+        on_error = true,          -- Notify on errors
+      },
       
       model = nil,  -- Use CLI default
     })
 <
 
 ==============================================================================
-18. API                                                            *curvim-api*
+18. NOTIFICATIONS                                         *aide-notifications*
 
-The Curvim module exposes these functions:
+Aide can send desktop notifications when tasks complete while Neovim is
+not focused. This is useful for long-running agent tasks.
 
-require("curvim").setup({opts})                              *curvim.setup()*
-    Initialize Curvim with configuration options.
+PLATFORM SUPPORT~
+    macOS       Uses osascript (built-in) or terminal-notifier
+                Supports title, subtitle, and sound
+    Linux       Uses notify-send (libnotify)
+                Supports urgency levels
+    Windows     Uses PowerShell toast notifications
 
-require("curvim").ask([prompt])                                *curvim.ask()*
+CONFIGURATION~
+>lua
+    notifications = {
+      enabled = true,       -- Enable/disable all notifications
+      sound = true,         -- Play sound (macOS only)
+      on_complete = true,   -- Notify when task completes successfully
+      on_error = true,      -- Notify when task fails
+    }
+<
+
+NOTIFICATION CONTENT~
+    Notifications include rich context to help you understand the task:
+
+    Title:      "Aide Complete" or "Aide Failed"
+    Subtitle:   Project name and mode (e.g., "myproject • Agent mode")
+    Body:       Task status, duration, file count, and prompt excerpt
+    Action:     What to do next (e.g., "Review changes with a/x keys")
+
+    Example notification:
+>
+    ┌─────────────────────────────────────────┐
+    │ Aide Complete                         │
+    │ myproject • Agent mode                  │
+    │                                         │
+    │ ✓ Task completed • ⏱ 12.3s • 📄 3 files│
+    │ "Refactor the authentication module..." │
+    │ → Review changes with a/x keys          │
+    └─────────────────────────────────────────┘
+<
+
+BEHAVIOR~
+    - Notifications only appear when Neovim loses focus
+    - Focus is tracked via FocusGained/FocusLost autocmds
+    - Use :AideTestNotify to verify notifications work
+
+DEPENDENCIES~
+    macOS: None (osascript is built-in)
+    Linux: Install libnotify-bin: `sudo apt install libnotify-bin`
+    Windows: None (uses PowerShell)
+
+==============================================================================
+19. API                                                            *aide-api*
+
+The Aide module exposes these functions:
+
+require("aide").setup({opts})                              *aide.setup()*
+    Initialize Aide with configuration options.
+
+require("aide").ask([prompt])                                *aide.ask()*
     Run in Ask mode.
 
-require("curvim").plan([prompt])                              *curvim.plan()*
+require("aide").plan([prompt])                              *aide.plan()*
     Run in Plan mode.
 
-require("curvim").agent([prompt])                            *curvim.agent()*
+require("aide").agent([prompt])                            *aide.agent()*
     Run in Agent mode.
 
-require("curvim").toggle([mode])                            *curvim.toggle()*
+require("aide").toggle([mode])                            *aide.toggle()*
     Toggle the chat panel. Optionally set mode on open.
 
-require("curvim").open([mode])                                *curvim.open()*
+require("aide").open([mode])                                *aide.open()*
     Open the chat panel.
 
-require("curvim").close()                                    *curvim.close()*
+require("aide").close()                                    *aide.close()*
     Close the chat panel.
 
-require("curvim").cancel()                                  *curvim.cancel()*
+require("aide").cancel()                                  *aide.cancel()*
     Cancel the running request.
 
-require("curvim").clear_history()                    *curvim.clear_history()*
+require("aide").clear_history()                    *aide.clear_history()*
     Clear conversation history for current project.
 
-require("curvim").health()                                  *curvim.health()*
+require("aide").health()                                  *aide.health()*
     Return health status table.
 
-require("curvim").run(mode, prompt)                            *curvim.run()*
+require("aide").run(mode, prompt)                            *aide.run()*
     Run a specific mode with a prompt.
 
 ==============================================================================
-19. TROUBLESHOOTING                                      *curvim-troubleshooting*
+20. TROUBLESHOOTING                                      *aide-troubleshooting*
 
 CLI NOT FOUND~
     Error: "CLI command 'agent' not found in PATH"
@@ -574,7 +691,7 @@ TIMEOUT ERRORS~
 
 COPILOT CONFLICTS~
     If Tab completion interferes with Copilot:
-    - Curvim does NOT override Tab by default
+    - Aide does NOT override Tab by default
     - Use `<C-Space>` for manual omni-completion
     - Use `@@` or `##` for file picker
 

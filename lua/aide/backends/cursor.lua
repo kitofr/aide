@@ -1,7 +1,7 @@
----Cursor Agent Backend for Curvim
+---Cursor Agent Backend for Aide
 ---Implements the backend interface for Cursor's agent CLI
 
-local interface = require("curvim.backends.interface")
+local interface = require("aide.backends.interface")
 
 local M = {}
 
@@ -30,12 +30,12 @@ function M.get_version()
 end
 
 ---Build command and arguments for a request
----@param config CurvimConfig
----@param request CurvimRequest
+---@param config AideConfig
+---@param request AideRequest
 ---@param session_id? string
 ---@return string, string[]
 function M.build_command(config, request, session_id)
-  local cfg = require("curvim.config")
+  local cfg = require("aide.config")
   local command = config.cli.command or "agent"
   local args = {}
 
@@ -120,7 +120,7 @@ end
 
 ---Parse a line of stream-json output
 ---@param line string
----@return CurvimChunk?
+---@return AideChunk?
 function M.parse_line(line)
   if line == "" or line:match("^%s*$") then
     return nil
@@ -133,7 +133,7 @@ function M.parse_line(line)
   end
 
   local msg_type = data.type
-  local cfg = require("curvim.config")
+  local cfg = require("aide.config")
   
   -- Debug log when enabled
   if cfg.is_debug() then
@@ -378,7 +378,7 @@ end
 
 ---Parse full JSON response (non-streaming)
 ---@param output string
----@return CurvimChunk[], CurvimFileEdit[], string?
+---@return AideChunk[], AideFileEdit[], string?
 function M.parse_json_response(output)
   local ok, data = pcall(vim.json.decode, output)
   if not ok then
@@ -413,7 +413,7 @@ function M.parse_json_response(output)
 end
 
 ---Extract session ID from a chunk
----@param chunk CurvimChunk
+---@param chunk AideChunk
 ---@return string?
 function M.get_session_id(chunk)
   if chunk.type == "session" then
