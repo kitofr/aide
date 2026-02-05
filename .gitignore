@@ -29,3 +29,6 @@ curvim-plan-*.md
 # Local development
 .env
 .envrc
+
+# Project-local config (not part of the plugin)
+aide.json

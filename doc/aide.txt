@@ -60,7 +60,7 @@ Key features:
 
 Using lazy.nvim: >lua
     {
-      "yourusername/aide.nvim",
+      "kitofr/aide.nvim",
       config = function()
         require("aide").setup()
       end,
@@ -69,7 +69,7 @@ Using lazy.nvim: >lua
 
 Using packer.nvim: >lua
     use {
-      "yourusername/aide.nvim",
+      "kitofr/aide.nvim",
       config = function()
         require("aide").setup()
       end
@@ -304,6 +304,7 @@ GLOBAL~
     <leader>cc      Toggle chat panel (configurable)
 
 CHAT PANEL~
+    ?               Show help popup with all shortcuts
     <S-Tab>         Cycle modes (Agent -> Plan -> Ask -> Debug)
     <CR>            Send prompt
     <C-CR>          Send prompt (alternative)
@@ -312,6 +313,12 @@ CHAT PANEL~
     t               Toggle tool details
     T               Toggle thinking details
     m               Change model
+    y               Copy response to clipboard
+    e               Export to editable buffer
+    r               Review git changes
+    d               Quick diff
+    b               Build plan (switch to agent)
+    B               Execute plan immediately
     gc              Continue interrupted task
     gs              Stop and revert current task (:AideStop)
     gu              Revert last task (:AideRevert)

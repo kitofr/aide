@@ -56,8 +56,6 @@ M.activity = nil
 ---@type table? Current context info for display
 M.current_context = nil
 
----@type boolean Whether welcome has been shown this session
-M.welcome_shown = false
 
 ---@type number Current conversation message count
 M.message_count = 0
@@ -950,6 +948,11 @@ local function setup_panel_keymaps(buf)
   vim.keymap.set("n", "m", function()
     M.pick_model()
   end, { buffer = buf, noremap = true, silent = true, desc = "Change model" })
+
+  -- Help popup with '?'
+  vim.keymap.set("n", "?", function()
+    M.show_help()
+  end, { buffer = buf, noremap = true, silent = true, desc = "Show help" })
 end
 
 ---Setup keymaps for the input buffer
@@ -1184,17 +1187,8 @@ local function get_panel_statusline()
     table.insert(left, "%#DiagnosticHint# b:build %*")
   end
 
-  -- Right: contextual keybinding hints
-  local hints = {}
-  if #M.thinking_content > 0 then
-    table.insert(hints, "T:thought")
-  end
-  if #M.tool_sections > 0 then
-    table.insert(hints, "t:tools")
-  end
-  table.insert(hints, "m:model")
-  table.insert(hints, "q:close")
-  table.insert(right, "%#AideStlHints# " .. table.concat(hints, "  ") .. " %*")
+  -- Right: compact help hint
+  table.insert(right, "%#AideStlHints# ? help %*")
 
   return table.concat(left, "%#AideStlSep#│%*") .. "%=" .. table.concat(right, "")
 end
@@ -1789,13 +1783,18 @@ function M.toggle_tools()
 end
 
 ---Show welcome message with suggestions
+---Shows on first open and on reopen when there's no conversation content
 function M.show_welcome()
-  if M.welcome_shown then
-    return
+  -- Skip if there's real conversation content (non-empty, non-welcome lines)
+  local has_content = false
+  for _, line in ipairs(M.output_lines) do
+    if line ~= "" and not line:match("^╭") and not line:match("^│") and not line:match("^╰")
+        and not line:match("^󰚩 Welcome") and not line:match("^Type your") and not line:match("^Press %?") then
+      has_content = true
+      break
+    end
   end
-
-  -- Check if there's existing content
-  if #M.output_lines > 0 then
+  if has_content then
     return
   end
 
@@ -1830,20 +1829,102 @@ function M.show_welcome()
     "│ :h aide       Full documentation      │",
     "╰──────────────────────────────────────────╯",
     "",
-    "╭─ Panel Shortcuts ────────────────────────╮",
-    "│ t          Toggle tool details          │",
-    "│ T          Toggle thinking details      │",
-    "│ ## or @@   Open file picker (Telescope) │",
-    "│ /          Trigger slash commands       │",
-    "│ <C-Space>  Manual completion            │",
-    "╰──────────────────────────────────────────╯",
-    "",
     "Type your prompt below and press Enter!",
+    "Press ? for all keyboard shortcuts.",
     "",
   }
 
-  M.welcome_shown = true
   M.refresh()
+end
+
+---Show a floating help popup with all panel keybindings
+function M.show_help()
+  local lines = {
+    " Aide — Keyboard Shortcuts",
+    "",
+    " Modes",
+    "  <S-Tab>    Cycle mode (Agent → Plan → Ask)",
+    "",
+    " Prompt",
+    "  <CR>       Send prompt",
+    "  <C-CR>     Send prompt (insert mode)",
+    "  <C-c>      Cancel running request",
+    "",
+    " Navigation",
+    "  t          Toggle tool details",
+    "  T          Toggle thinking details",
+    "  m          Change model",
+    "  y          Copy response to clipboard",
+    "  e          Export to editable buffer",
+    "",
+    " Review",
+    "  r          Review git changes",
+    "  d          Quick diff",
+    "",
+    " Tasks",
+    "  gc         Continue interrupted task",
+    "  gs         Stop & revert current task",
+    "  gu         Revert last task",
+    "  b          Build plan (→ agent)",
+    "  B          Execute plan immediately",
+    "",
+    " Input",
+    "  ## / @@    Open file picker (Telescope)",
+    "  /          Slash commands (at line start)",
+    "  <C-Space>  Manual completion",
+    "",
+    " General",
+    "  q          Close panel",
+    "  ?          This help",
+    "",
+    " Press q or <Esc> to close",
+  }
+
+  local width = 48
+  local height = #lines
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].bufhidden = "wipe"
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = height,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = math.floor((vim.o.lines - height) / 2),
+    style = "minimal",
+    border = "rounded",
+    title = " Help ",
+    title_pos = "center",
+  })
+
+  vim.wo[win].cursorline = true
+  vim.wo[win].winhl = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:Visual"
+
+  -- Apply highlights for section headers
+  local ns = vim.api.nvim_create_namespace("aide_help")
+  for i, line in ipairs(lines) do
+    if line:match("^  ") and not line:match("^  [< ]") and line:match("%S") then
+      -- Section headers (lines starting with an icon)
+      vim.api.nvim_buf_add_highlight(buf, ns, "Title", i - 1, 0, -1)
+    elseif line:match("^ Aide") then
+      vim.api.nvim_buf_add_highlight(buf, ns, "DiagnosticInfo", i - 1, 0, -1)
+    elseif line:match("Press q") then
+      vim.api.nvim_buf_add_highlight(buf, ns, "Comment", i - 1, 0, -1)
+    end
+  end
+
+  -- Close on q, <Esc>, or ?
+  local close = function()
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+  end
+  for _, key in ipairs({ "q", "<Esc>", "?" }) do
+    vim.keymap.set("n", key, close, { buffer = buf, nowait = true })
+  end
 end
 
 ---Open as a split
@@ -1890,13 +1971,7 @@ end
 ---Get the winbar content for the input window
 ---@return string
 function M.get_input_winbar()
-  if M.is_busy then
-    local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
-    local activity = M.activity or "working"
-    return "%#AideBusy# " .. spinner .. " " .. activity:upper() .. " %*%=%#Comment#(waiting...)%*"
-  else
-    return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode %*"
-  end
+  return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode  ? → help %*"
 end
 
 ---Update the input window winbar
