@@ -971,7 +971,7 @@ local function setup_input_keymaps(buf)
   end, opts)
 
   -- Ctrl+Space to trigger omni-completion (doesn't interfere with Copilot)
-  vim.keymap.set("i", "<C-Space>", "<C-x><C-o>", { buffer = buf, noremap = true })
+  vim.keymap.set("i", "<C-Space>", "<C-x><C-o><C-p>", { buffer = buf, noremap = true })
 
   -- Check if Telescope is available
   local has_telescope = pcall(require, "telescope")
@@ -1004,7 +1004,7 @@ local function setup_input_keymaps(buf)
         else
           -- Fallback: trigger omni-completion
           vim.schedule(function()
-            local omni_keys = vim.api.nvim_replace_termcodes(char .. "<C-x><C-o>", true, false, true)
+            local omni_keys = vim.api.nvim_replace_termcodes(char .. "<C-x><C-o><C-p>", true, false, true)
             vim.api.nvim_feedkeys(omni_keys, "n", false)
           end)
         end
@@ -1027,7 +1027,8 @@ local function setup_input_keymaps(buf)
     local col = vim.api.nvim_win_get_cursor(0)[2]
     local line = vim.api.nvim_get_current_line()
     if col == 0 or line:sub(1, col):match("^%s*$") then
-      local keys = vim.api.nvim_replace_termcodes("/<C-x><C-o>", true, false, true)
+      -- <C-x><C-o> opens omni completion; <C-p> deselects the auto-chosen first item
+      local keys = vim.api.nvim_replace_termcodes("/<C-x><C-o><C-p>", true, false, true)
       vim.api.nvim_feedkeys(keys, "n", false)
     else
       local keys = vim.api.nvim_replace_termcodes("/", true, false, true)
