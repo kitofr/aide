@@ -426,5 +426,3 @@ end
 interface.register("cursor", M)
 
 return M
-
-

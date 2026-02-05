@@ -1,1 +1,6 @@
-u
+{
+  "instructions": "This is a Neovim plugin written in Lua. Follow Neovim plugin conventions, use LuaDoc annotations, and maintain consistency with the existing codebase.",
+  "context_files": [
+    "README.md"
+  ]
+}

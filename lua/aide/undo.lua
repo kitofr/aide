@@ -2,11 +2,21 @@
 ---Tracks applied changes and allows reverting them
 
 local storage = require("aide.storage")
+local uv = vim.uv or vim.loop
 
 local M = {}
 
 ---@type boolean Whether stack has been loaded from disk
 M.loaded = false
+
+---@type boolean Whether the stack has unsaved changes (dirty flag)
+M._dirty = false
+
+---@type any? Timer handle for deferred disk writes
+M._save_timer = nil
+
+---@type number Debounce interval in ms for disk writes
+M._save_debounce_ms = 2000
 
 ---@class AideChange
 ---@field id string Unique change ID
@@ -42,9 +52,12 @@ function M.start_session(description)
 end
 
 ---End the current session
+---Flushes any pending saves to disk immediately
 function M.end_session()
   M.current_session = nil
   M.session_description = nil
+  -- Flush any pending saves when session ends
+  M.save_now()
 end
 
 ---Get the current session ID
@@ -66,9 +79,31 @@ function M.load()
   M.loaded = true
 end
 
----Save undo stack to disk
-function M.save()
+---Save undo stack to disk immediately
+function M.save_now()
+  if not M._dirty then
+    return
+  end
+  -- Cancel any pending deferred save
+  if M._save_timer then
+    M._save_timer:stop()
+  end
+  M._dirty = false
   storage.save_undo_stack(M.stack)
+end
+
+---Schedule a deferred save to disk (debounced)
+---Multiple rapid pushes will coalesce into a single write
+function M.save()
+  M._dirty = true
+
+  if not M._save_timer then
+    M._save_timer = uv.new_timer()
+  end
+
+  M._save_timer:start(M._save_debounce_ms, 0, vim.schedule_wrap(function()
+    M.save_now()
+  end))
 end
 
 ---Push a change onto the stack
@@ -150,12 +185,15 @@ function M.undo(id)
   file:close()
 
   -- Verify the file still has the modified content
-  -- (simple check - in practice might need fuzzy matching)
   if current ~= change.modified then
-    vim.notify(
+    local choice = vim.fn.confirm(
       "Aide: File has been modified since change was applied. Undo anyway?",
-      vim.log.levels.WARN
+      "&Yes\n&No",
+      2
     )
+    if choice ~= 1 then
+      return false, "Undo aborted: file was modified externally"
+    end
   end
 
   -- Write original content back
@@ -180,8 +218,9 @@ function M.undo(id)
   -- Remove from stack
   table.remove(M.stack, idx)
 
-  -- Persist to disk
-  M.save()
+  -- Persist to disk immediately (user-initiated action)
+  M._dirty = true
+  M.save_now()
 
   return true, nil
 end
@@ -427,5 +466,3 @@ function M.pick()
 end
 
 return M
-
-

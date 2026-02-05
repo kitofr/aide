@@ -1,5 +1,19 @@
 ---Statusline components for Aide
----Provides functions for integration with lualine, heirline, etc.
+---Provides functions for integration with lualine, heirline, vim-airline, etc.
+---
+---Usage examples:
+---
+---  **lualine** (in your lualine setup):
+---    lualine_x = { require("aide.statusline").lualine() }
+---
+---  **heirline**:
+---    insert(components, require("aide.statusline").heirline())
+---
+---  **vim-airline** (auto-detected, or add to .vimrc):
+---    let g:airline_extensions = ['aide', ...]
+---
+---  **Manual / native statusline**:
+---    vim.o.statusline = vim.o.statusline .. " %{luaeval('require(\"aide.statusline\").component()')}"
 
 local M = {}
 
@@ -97,6 +111,7 @@ function M.conversation_count()
 end
 
 ---Get combined component string (for simple statusline use)
+---Shows mode + status + model
 ---@return string
 function M.component()
   if not M.is_active() then
@@ -114,10 +129,16 @@ function M.component()
     table.insert(parts, status)
   end
 
+  -- Model
+  local model = M.model_name()
+  if model ~= "" then
+    table.insert(parts, "[" .. model .. "]")
+  end
+
   return table.concat(parts, " ")
 end
 
----Get full component with session info
+---Get full component with session and conversation info
 ---@return string
 function M.full()
   if not M.is_active() then
@@ -131,6 +152,16 @@ function M.full()
   local status = M.status()
   if status ~= "" then
     table.insert(parts, status)
+  end
+
+  local model = M.model_name()
+  if model ~= "" then
+    table.insert(parts, "[" .. model .. "]")
+  end
+
+  local conv = M.conversation_count()
+  if conv ~= "" then
+    table.insert(parts, conv)
   end
 
   local sess = M.session()
@@ -168,6 +199,17 @@ function M.lualine()
   }
 end
 
+---Get current model name (short form for statusline display)
+---@return string
+function M.model_name()
+  local ui = require("aide.ui")
+  if ui.current_model then
+    local display = ui.get_model_display and ui.get_model_display() or ui.current_model
+    return display or ""
+  end
+  return ""
+end
+
 ---Heirline component configuration
 ---@return table
 function M.heirline()
@@ -178,6 +220,21 @@ function M.heirline()
       return M.mode_highlight()
     end,
   }
+end
+
+---vim-airline integration helper
+---Call this from your vimrc/init.lua if airline doesn't auto-detect the extension:
+---  require("aide.statusline").airline()
+function M.airline()
+  -- Airline extensions in autoload/ are auto-loaded when airline starts.
+  -- This function is a convenience to manually trigger registration if needed.
+  vim.cmd([[
+    if exists('*airline#extensions#aide#init')
+      " Already loaded
+    elseif exists(':AirlineRefresh')
+      AirlineRefresh
+    endif
+  ]])
 end
 
 return M

@@ -338,5 +338,3 @@ function M.clear_undo_stack()
 end
 
 return M
-
-

@@ -28,17 +28,8 @@ M.max_context_size = 100000 -- ~100KB
 ---@param path string
 ---@return string
 local function get_language(path)
-  local ext = vim.fn.fnamemodify(path, ":e")
-  local lang_map = {
-    lua = "lua", py = "python", js = "javascript", ts = "typescript",
-    jsx = "jsx", tsx = "tsx", rs = "rust", go = "go", rb = "ruby",
-    java = "java", c = "c", cpp = "cpp", h = "c", hpp = "cpp",
-    cs = "csharp", php = "php", swift = "swift", kt = "kotlin",
-    sh = "bash", sql = "sql", json = "json", yaml = "yaml",
-    yml = "yaml", toml = "toml", xml = "xml", html = "html",
-    css = "css", md = "markdown", vim = "vim",
-  }
-  return lang_map[ext] or ext
+  local util = require("aide.util")
+  return util.get_language(path)
 end
 
 ---Get project root
@@ -111,7 +102,7 @@ function M.add(path)
   end
 
   -- Verify file exists
-  local stat = vim.loop.fs_stat(abs_path)
+  local stat = uv.fs_stat(abs_path)
   if not stat then
     return false, "File not found: " .. path
   end

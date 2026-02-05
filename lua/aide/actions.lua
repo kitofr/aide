@@ -385,5 +385,3 @@ function M.setup_keymaps(opts)
 end
 
 return M
-
-

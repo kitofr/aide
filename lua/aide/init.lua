@@ -1,6 +1,9 @@
 ---Aide - Cursor Agent workflows in Neovim
 ---@module aide
 
+-- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
+local uv = vim.uv or vim.loop
+
 local M = {}
 
 M._initialized = false
@@ -195,7 +198,7 @@ function M.run(mode, prompt)
   local has_response = false
   local last_tool = nil
   local tool_count = 0
-  local start_time = vim.loop.now() -- Track task duration
+  local start_time = uv.now() -- Track task duration
 
   -- Store original prompt for notification context (truncated)
   local original_prompt = prompt:sub(1, 100)
@@ -338,7 +341,7 @@ function M.run(mode, prompt)
       -- Send desktop notification if enabled
       if cfg.notifications.on_complete then
         local notify = require("aide.notify")
-        local duration = (vim.loop.now() - start_time) / 1000 -- Convert to seconds
+        local duration = (uv.now() - start_time) / 1000 -- Convert to seconds
         notify.task_complete(mode, true, {
           project = vim.fn.fnamemodify(ctx.project_root, ":t"),
           prompt = original_prompt,
@@ -373,7 +376,7 @@ function M.run(mode, prompt)
       -- Send desktop notification for errors
       if cfg.notifications.on_error then
         local notify = require("aide.notify")
-        local duration = (vim.loop.now() - start_time) / 1000
+        local duration = (uv.now() - start_time) / 1000
         notify.task_complete(mode, false, {
           project = vim.fn.fnamemodify(ctx.project_root, ":t"),
           prompt = original_prompt,
@@ -568,5 +571,3 @@ function M.session_info()
 end
 
 return M
-
-

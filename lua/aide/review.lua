@@ -422,6 +422,72 @@ function M.prev_file()
   end
 end
 
+---Cycle forward through review windows (list -> original -> modified -> list)
+function M.cycle_windows()
+  local wins = {}
+  if M.state.list_win and vim.api.nvim_win_is_valid(M.state.list_win) then
+    table.insert(wins, M.state.list_win)
+  end
+  if M.state.original_win and vim.api.nvim_win_is_valid(M.state.original_win) then
+    table.insert(wins, M.state.original_win)
+  end
+  if M.state.modified_win and vim.api.nvim_win_is_valid(M.state.modified_win) then
+    table.insert(wins, M.state.modified_win)
+  end
+
+  if #wins == 0 then
+    return
+  end
+
+  local current_win = vim.api.nvim_get_current_win()
+  for i, win in ipairs(wins) do
+    if win == current_win then
+      local next_win = wins[(i % #wins) + 1]
+      vim.api.nvim_set_current_win(next_win)
+      return
+    end
+  end
+
+  -- If current win isn't one of ours, go to list
+  vim.api.nvim_set_current_win(wins[1])
+end
+
+---Cycle backward through review windows
+function M.cycle_windows_back()
+  local wins = {}
+  if M.state.list_win and vim.api.nvim_win_is_valid(M.state.list_win) then
+    table.insert(wins, M.state.list_win)
+  end
+  if M.state.original_win and vim.api.nvim_win_is_valid(M.state.original_win) then
+    table.insert(wins, M.state.original_win)
+  end
+  if M.state.modified_win and vim.api.nvim_win_is_valid(M.state.modified_win) then
+    table.insert(wins, M.state.modified_win)
+  end
+
+  if #wins == 0 then
+    return
+  end
+
+  local current_win = vim.api.nvim_get_current_win()
+  for i, win in ipairs(wins) do
+    if win == current_win then
+      local prev_win = wins[((i - 2) % #wins) + 1]
+      vim.api.nvim_set_current_win(prev_win)
+      return
+    end
+  end
+
+  vim.api.nvim_set_current_win(wins[1])
+end
+
+---Focus the file list window
+function M.focus_list()
+  if M.state.list_win and vim.api.nvim_win_is_valid(M.state.list_win) then
+    vim.api.nvim_set_current_win(M.state.list_win)
+  end
+end
+
 ---Setup keymaps for the review window
 ---@param buf number
 local function setup_keymaps(buf)
@@ -727,5 +793,3 @@ function M.quick_diff()
 end
 
 return M
-
-

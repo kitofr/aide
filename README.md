@@ -24,7 +24,7 @@ TODO: Add demo GIF here
 ```lua
 -- lazy.nvim
 {
-  "yourusername/aide.nvim",
+  "kitofr/aide.nvim",
   config = function()
     require("aide").setup()
   end,
@@ -194,6 +194,56 @@ If you have Telescope installed:
 :Telescope aide references  " Pick file to reference
 ```
 
+## Statusline Integration
+
+Aide provides components for popular statusline plugins. When the Aide panel is open, you'll see mode, model, and status in your global statusline.
+
+### lualine
+
+```lua
+require("lualine").setup({
+  sections = {
+    lualine_x = {
+      require("aide.statusline").lualine(),
+      "filetype",
+    },
+  },
+})
+```
+
+### vim-airline
+
+The extension at `autoload/airline/extensions/aide.vim` is auto-detected. Just make sure `aide` is in your extensions list (or let airline auto-discover it):
+
+```vim
+let g:airline_extensions = ['aide', 'branch', 'tabline']
+```
+
+### heirline
+
+```lua
+local Aide = require("aide.statusline").heirline()
+-- insert into your heirline StatusLine component
+```
+
+### Native statusline (no plugin)
+
+```lua
+vim.o.statusline = vim.o.statusline
+  .. " %{luaeval('require(\"aide.statusline\").component()')}"
+```
+
+### Available functions
+
+| Function | Returns |
+|---|---|
+| `component()` | Mode + status + model (compact) |
+| `full()` | Mode + status + model + conversation count + session |
+| `mode()` | Mode icon + label |
+| `model_name()` | Current model name (short) |
+| `status()` | Status icon (thinking/idle) |
+| `is_active()` | `true` if panel is open or request running |
+
 ## Troubleshooting
 
 ### CLI not found
@@ -221,4 +271,4 @@ MIT — see [LICENSE](LICENSE)
 
 ---
 
-**[Report Issues](https://github.com/yourusername/aide.nvim/issues)** · **[Contribute](CONTRIBUTING.md)**
+**[Report Issues](https://github.com/kitofr/aide.nvim/issues)** · **[Contribute](CONTRIBUTING.md)**

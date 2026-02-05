@@ -17,9 +17,15 @@ M.conversations = {}
 ---@field timestamp number
 ---@field mode "ask"|"plan"|"agent"
 
----Initialize session manager, loading persisted sessions
+---Initialize session manager
+---Loads persisted sessions into memory cache on startup
 function M.init()
-  -- Sessions are loaded lazily when needed
+  local stored_sessions = storage.list_sessions()
+  for _, stored in ipairs(stored_sessions) do
+    if stored.project_root and stored.session_id then
+      M.sessions[stored.project_root] = stored.session_id
+    end
+  end
 end
 
 ---Get session ID for a project (from memory or disk)
@@ -170,5 +176,3 @@ function M.stats()
 end
 
 return M
-
-

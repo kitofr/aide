@@ -8,6 +8,15 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+---@type any? Timer handle for debounced refresh
+M._refresh_timer = nil
+
+---@type boolean Whether a refresh is pending (debounced)
+M._refresh_pending = false
+
+---@type number Debounce interval in ms for refresh during streaming
+M._refresh_debounce_ms = 50
+
 ---@type number?
 M.panel_buf = nil
 
@@ -155,91 +164,6 @@ local CATEGORY_ICONS = {
 ---@type boolean Whether tool summary bar is expanded
 M.tools_summary_expanded = false
 
----Render tool summary bar (Cursor-style: "Ran: Read, Grep, Shell [3] ✓ 2.1s")
----@return string[]
-local function render_tool_summary_bar()
-  if #M.inline_tools == 0 then
-    return {}
-  end
-
-  local lines = {}
-  
-  -- Count states
-  local running = 0
-  local completed = 0
-  local failed = 0
-  local total_duration = 0
-  local tool_names = {}
-  
-  for _, tool in ipairs(M.inline_tools) do
-    if tool.state == "running" then
-      running = running + 1
-    elseif tool.state == "completed" then
-      completed = completed + 1
-    else
-      failed = failed + 1
-    end
-    if tool.duration then
-      total_duration = total_duration + tool.duration
-    end
-    -- Collect unique short names
-    local short_name = tool.action:match("^(%w+)") or tool.name
-    if not vim.tbl_contains(tool_names, short_name) then
-      table.insert(tool_names, short_name)
-    end
-  end
-  
-  -- Build summary line (Cursor-style)
-  local status_icon = "⠋"
-  if running == 0 then
-    status_icon = failed > 0 and "✗" or "✓"
-  end
-  
-  -- Limit tool names shown
-  local names_str = table.concat(tool_names, ", ")
-  if #names_str > 35 then
-    names_str = names_str:sub(1, 32) .. "..."
-  end
-  
-  local duration_str = ""
-  if total_duration > 0 then
-    if total_duration < 60 then
-      duration_str = string.format("%.1fs", total_duration)
-    else
-      duration_str = string.format("%dm%ds", math.floor(total_duration / 60), total_duration % 60)
-    end
-  elseif running > 0 then
-    duration_str = "..."
-  end
-  
-  local expand_icon = M.tools_summary_expanded and "▼" or "▶"
-  
-  -- Main summary bar
-  local header = string.format("⚡ Ran: %s", names_str)
-  local suffix = string.format("[%d] %s %s  %s", #M.inline_tools, status_icon, duration_str, expand_icon)
-  
-  -- Calculate padding
-  local total_width = 52
-  local content_len = vim.fn.strdisplaywidth(header) + vim.fn.strdisplaywidth(suffix)
-  local padding = math.max(1, total_width - content_len)
-  
-  table.insert(lines, header .. string.rep(" ", padding) .. suffix)
-  
-  -- If expanded, show individual tools
-  if M.tools_summary_expanded then
-    table.insert(lines, "")
-    
-    for i, tool in ipairs(M.inline_tools) do
-      local tool_lines = render_single_tool_expanded(tool, i)
-      for _, line in ipairs(tool_lines) do
-        table.insert(lines, line)
-      end
-    end
-  end
-  
-  return lines
-end
-
 ---Render a single tool in expanded view (inside the summary box)
 ---@param tool InlineTool
 ---@param index number
@@ -298,13 +222,89 @@ local function render_single_tool_expanded(tool, index)
   return lines
 end
 
----Render a single inline tool (legacy format for compatibility)
----@param tool InlineTool
----@param index number Tool index (1-based) for keybinding hint
+---Render tool summary bar (Cursor-style: "Ran: Read, Grep, Shell [3] ✓ 2.1s")
 ---@return string[]
-local function render_inline_tool(tool, index)
-  -- Just return empty - we use the summary bar now
-  return {}
+local function render_tool_summary_bar()
+  if #M.inline_tools == 0 then
+    return {}
+  end
+
+  local lines = {}
+
+  -- Count states
+  local running = 0
+  local completed = 0
+  local failed = 0
+  local total_duration = 0
+  local tool_names = {}
+
+  for _, tool in ipairs(M.inline_tools) do
+    if tool.state == "running" then
+      running = running + 1
+    elseif tool.state == "completed" then
+      completed = completed + 1
+    else
+      failed = failed + 1
+    end
+    if tool.duration then
+      total_duration = total_duration + tool.duration
+    end
+    -- Collect unique short names
+    local short_name = tool.action:match("^(%w+)") or tool.name
+    if not vim.tbl_contains(tool_names, short_name) then
+      table.insert(tool_names, short_name)
+    end
+  end
+
+  -- Build summary line (Cursor-style)
+  local status_icon = "⠋"
+  if running == 0 then
+    status_icon = failed > 0 and "✗" or "✓"
+  end
+
+  -- Limit tool names shown
+  local names_str = table.concat(tool_names, ", ")
+  if #names_str > 35 then
+    names_str = names_str:sub(1, 32) .. "..."
+  end
+
+  local duration_str = ""
+  if total_duration > 0 then
+    if total_duration < 60 then
+      duration_str = string.format("%.1fs", total_duration)
+    else
+      duration_str = string.format("%dm%ds", math.floor(total_duration / 60), total_duration % 60)
+    end
+  elseif running > 0 then
+    duration_str = "..."
+  end
+
+  local expand_icon = M.tools_summary_expanded and "▼" or "▶"
+
+  -- Main summary bar
+  local header = string.format("⚡ Ran: %s", names_str)
+  local suffix = string.format("[%d] %s %s  %s", #M.inline_tools, status_icon, duration_str, expand_icon)
+
+  -- Calculate padding
+  local total_width = 52
+  local content_len = vim.fn.strdisplaywidth(header) + vim.fn.strdisplaywidth(suffix)
+  local padding = math.max(1, total_width - content_len)
+
+  table.insert(lines, header .. string.rep(" ", padding) .. suffix)
+
+  -- If expanded, show individual tools
+  if M.tools_summary_expanded then
+    table.insert(lines, "")
+
+    for i, tool in ipairs(M.inline_tools) do
+      local tool_lines = render_single_tool_expanded(tool, i)
+      for _, line in ipairs(tool_lines) do
+        table.insert(lines, line)
+      end
+    end
+  end
+
+  return lines
 end
 
 ---Start spinner animation
@@ -385,6 +385,27 @@ local function create_header()
   end
 
   return header
+end
+
+---Schedule a debounced refresh (used during streaming to avoid excessive redraws)
+---Falls back to immediate refresh if no timer is available
+function M.schedule_refresh()
+  -- If already pending, skip
+  if M._refresh_pending then
+    return
+  end
+
+  M._refresh_pending = true
+
+  -- Create a one-shot timer for debounced refresh
+  if not M._refresh_timer then
+    M._refresh_timer = uv.new_timer()
+  end
+
+  M._refresh_timer:start(M._refresh_debounce_ms, 0, vim.schedule_wrap(function()
+    M._refresh_pending = false
+    M.refresh()
+  end))
 end
 
 ---Refresh the panel display
@@ -572,6 +593,15 @@ function M.setup_highlights()
   hl("AideToolDetail", { link = "NonText" })
   hl("AideToolBorder", { link = "NonText" })
   
+  -- Panel statusline (airline-style bar)
+  hl("AideStlModel", { link = "StatusLine" })
+  hl("AideStlConv", { link = "StatusLine" })
+  hl("AideStlDim", { link = "StatusLineNC" })
+  hl("AideStlTools", { link = "DiagnosticHint" })
+  hl("AideStlThinking", { link = "DiagnosticWarn" })
+  hl("AideStlHints", { link = "StatusLineNC" })
+  hl("AideStlSep", { link = "StatusLineNC" })
+
   -- Input syntax highlights
   hl("AideFileRef", { link = "Directory" })
   hl("AideMcpRef", { link = "Special" })
@@ -645,26 +675,6 @@ local function find_window_for_buffer(buf)
     end
   end
   return nil
-end
-
----Close any existing aide windows (cleanup after reload)
-local function cleanup_existing_windows()
-  local panel_buf = find_buffer_by_name("aide://chat")
-  local input_buf = find_buffer_by_name("aide://input")
-
-  if panel_buf then
-    local win = find_window_for_buffer(panel_buf)
-    if win and vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-  end
-
-  if input_buf then
-    local win = find_window_for_buffer(input_buf)
-    if win and vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-  end
 end
 
 ---Create the chat panel buffer
@@ -1055,10 +1065,7 @@ function M.open(mode)
   end
 
   -- Fetch available models (async, non-blocking)
-  vim.schedule(function()
-    M.fetch_models()
-    M.update_winbar()
-  end)
+  M.fetch_models()
 
   -- Setup highlights
   M.setup_highlights()
@@ -1118,85 +1125,84 @@ function M.open(mode)
   M.refresh()
 end
 
----Get the winbar text for current mode
+---Get the statusline text for the panel window (single consolidated bar)
+---Layout: [mode] | [spinner/context] | [model] | [conv] | [tools] | [thinking]  ...  [hints]
 ---@return string
-local function get_winbar()
+local function get_panel_statusline()
+  local left = {}
+  local right = {}
+
+  -- Left: mode badge (always first)
   local icon = get_mode_icon(M.current_mode)
   local label = MODE_LABELS[M.current_mode] or M.current_mode
-  local mode_part = "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*"
-  
-  -- Add spinner when busy or thinking
-  local status_part = ""
+  table.insert(left, "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*")
+
+  -- Left: spinner when busy or thinking
   if M.is_busy or M.is_thinking then
     local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
     local activity = M.activity or "working"
-    status_part = "%#DiagnosticInfo# " .. spinner .. " " .. activity .. "... %*"
+    table.insert(left, "%#DiagnosticInfo# " .. spinner .. " " .. activity .. " %*")
   end
-  
-  -- Add context indicator (selection or file)
-  local context_part = ""
+
+  -- Left: context indicator (selection or file)
   if M.current_context then
     local ctx = M.current_context
     if ctx.selection and ctx.selection.text then
       local lines = ctx.selection.end_line - ctx.selection.start_line + 1
-      context_part = "%#DiagnosticHint# 󰒉 " .. lines .. " lines %*"
+      table.insert(left, "%#DiagnosticHint# 󰒉 " .. lines .. "L %*")
     elseif ctx.file_path and ctx.file_path ~= "" then
       local filename = vim.fn.fnamemodify(ctx.file_path, ":t")
-      context_part = "%#DiagnosticHint# 󰈔 " .. filename .. " %*"
+      table.insert(left, "%#DiagnosticHint# 󰈔 " .. filename .. " %*")
     end
   end
-  
-  -- Show build hint in plan mode
-  local action_hint = ""
-  if M.current_mode == "plan" and #M.output_lines > 5 then
-    action_hint = "%#DiagnosticHint# b:build %*"
-  end
 
-  -- Show current model
-  local model_part = ""
+  -- Left: model
   if M.current_model then
     local model_display = M.get_model_display()
-    model_part = "%#Comment#[" .. model_display .. "]%* "
+    table.insert(left, "%#AideStlModel# " .. model_display .. " %*")
   end
 
-  -- Show conversation count
-  local conv_part = ""
+  -- Left: conversation count
   if M.message_count > 0 then
-    conv_part = "%#DiagnosticOk# 󰭻 " .. M.message_count .. " %*"
+    table.insert(left, "%#AideStlConv# 󰭻 " .. M.message_count .. " %*")
   else
-    conv_part = "%#Comment# new %*"
+    table.insert(left, "%#AideStlDim# new %*")
   end
 
-  -- Show tool count if any
-  local tools_part = ""
+  -- Left: tool count
   if #M.tool_sections > 0 then
-    tools_part = "%#AideToolHeader#🔧" .. #M.tool_sections .. " %*"
+    table.insert(left, "%#AideStlTools# 🔧" .. #M.tool_sections .. " %*")
   end
 
-  -- Add thinking indicator if there's thinking content
-  local thinking_part = ""
+  -- Left: thinking indicator
   if #M.thinking_content > 0 then
-    thinking_part = "%#Comment#💭" .. #M.thinking_content .. " %*"
+    table.insert(left, "%#AideStlThinking# 💭" .. #M.thinking_content .. " %*")
   end
 
-  -- Build help hints based on what's available
+  -- Left: plan build hint
+  if M.current_mode == "plan" and #M.output_lines > 5 then
+    table.insert(left, "%#DiagnosticHint# b:build %*")
+  end
+
+  -- Right: contextual keybinding hints
   local hints = {}
   if #M.thinking_content > 0 then
-    table.insert(hints, "T:thinking")
+    table.insert(hints, "T:thought")
   end
   if #M.tool_sections > 0 then
     table.insert(hints, "t:tools")
   end
   table.insert(hints, "m:model")
-  local hints_str = table.concat(hints, " ")
+  table.insert(hints, "q:close")
+  table.insert(right, "%#AideStlHints# " .. table.concat(hints, "  ") .. " %*")
 
-  return mode_part .. "%#AideBorder#│%*" .. status_part .. context_part .. thinking_part .. tools_part .. action_hint .. model_part .. conv_part .. "%=%#Comment#" .. hints_str .. "%*"
+  return table.concat(left, "%#AideStlSep#│%*") .. "%=" .. table.concat(right, "")
 end
 
----Update winbar on panel window
+---Update the panel statusline (the single consolidated bar at the bottom of the output window)
 function M.update_winbar()
   if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) then
-    vim.wo[M.panel_win].winbar = get_winbar()
+    vim.wo[M.panel_win].statusline = get_panel_statusline()
   end
 end
 
@@ -1633,7 +1639,7 @@ function M.complete_inline_tool(tool_id, result)
   for _, tool in ipairs(M.inline_tools) do
     if tool.id == tool_id then
       tool.state = "completed"
-      tool.duration = math.floor((vim.loop.now() - tool.start_time) / 1000)
+      tool.duration = (vim.loop.now() - tool.start_time) / 1000
       tool.result = result
       M.refresh()
       return
@@ -1648,7 +1654,7 @@ function M.fail_inline_tool(tool_id, error_msg)
   for _, tool in ipairs(M.inline_tools) do
     if tool.id == tool_id then
       tool.state = "failed"
-      tool.duration = math.floor((vim.loop.now() - tool.start_time) / 1000)
+      tool.duration = (vim.loop.now() - tool.start_time) / 1000
       tool.result = error_msg or "Failed"
       M.refresh()
       return
@@ -1861,7 +1867,8 @@ function M.open_split()
   vim.wo[M.panel_win].cursorline = false
   vim.wo[M.panel_win].winfixwidth = true
   vim.wo[M.panel_win].foldenable = false
-  vim.wo[M.panel_win].winbar = get_winbar()
+  vim.wo[M.panel_win].winbar = ""
+  vim.wo[M.panel_win].statusline = get_panel_statusline()
 
   -- Create input window at bottom of panel
   vim.cmd("belowright split")
@@ -1883,15 +1890,12 @@ end
 ---Get the winbar content for the input window
 ---@return string
 function M.get_input_winbar()
-  local mode_icon = get_mode_icon(M.current_mode)
-  local mode_label = MODE_LABELS[M.current_mode]
-  
   if M.is_busy then
     local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
     local activity = M.activity or "working"
     return "%#AideBusy# " .. spinner .. " " .. activity:upper() .. " %*%=%#Comment#(waiting...)%*"
   else
-    return "%#AideMode" .. mode_label .. "# " .. mode_icon .. " " .. mode_label .. " %*%=%#Comment### @@ → files  / → cmds%*"
+    return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode %*"
   end
 end
 
@@ -1927,6 +1931,8 @@ function M.open_float()
   vim.wo[M.panel_win].wrap = true
   vim.wo[M.panel_win].linebreak = true
   vim.wo[M.panel_win].foldenable = false
+  vim.wo[M.panel_win].winbar = ""
+  vim.wo[M.panel_win].statusline = get_panel_statusline()
 
   -- Input window below panel
   M.input_win = vim.api.nvim_open_win(M.input_buf, true, {
@@ -1951,6 +1957,14 @@ function M.close()
   M.is_thinking = false
   M.is_busy = false
   M.activity = nil
+
+  -- Clean up debounce timer
+  if M._refresh_timer then
+    M._refresh_timer:stop()
+    M._refresh_timer:close()
+    M._refresh_timer = nil
+    M._refresh_pending = false
+  end
   
   -- Sync state first (handles reload case)
   local existing_panel_buf = find_buffer_by_name("aide://chat")
@@ -2034,6 +2048,8 @@ function M.set_mode(mode)
   if vim.tbl_contains(MODES, mode) then
     M.current_mode = mode
     M.refresh()
+    M.update_winbar()
+    M.update_input_winbar()
   end
 end
 
@@ -2074,7 +2090,7 @@ function M.append_line(line)
     table.insert(M.output_lines, l)
   end
   trim_output_lines()
-  M.refresh()
+  M.schedule_refresh()
 end
 
 ---Append text to the last line (for streaming)
@@ -2096,7 +2112,7 @@ function M.append_text(text)
   end
 
   trim_output_lines()
-  M.refresh()
+  M.schedule_refresh()
 end
 
 ---Set thinking state
@@ -2167,7 +2183,7 @@ function M.end_thinking()
     M.thinking_end_line = #M.output_lines
     -- Calculate duration
     if M.thinking_start_time then
-      M.thinking_duration = math.floor((vim.loop.now() - M.thinking_start_time) / 1000)
+      M.thinking_duration = (vim.loop.now() - M.thinking_start_time) / 1000
     end
     M.collapse_thinking()
   end
@@ -2286,7 +2302,7 @@ function M.append_thinking(text)
       table.insert(M.output_lines, "💭 " .. line)
     end
   end
-  M.refresh()
+  M.schedule_refresh()
 end
 
 ---Get the current input text
@@ -2471,24 +2487,18 @@ function M.execute_plan()
   aide.run("agent", prompt)
 end
 
----Fetch available models from CLI
-function M.fetch_models()
-  local result = vim.fn.systemlist("agent --list-models 2>/dev/null")
-
-  if vim.v.shell_error ~= 0 then
-    return {}
-  end
-
+---Parse model list output lines into structured data
+---@param lines string[]
+---@return table[] models, string? current_model_id
+local function parse_model_lines(lines)
   local models = {}
   local current = nil
 
-  for _, line in ipairs(result) do
+  for _, line in ipairs(lines) do
     -- Parse lines like "opus-4.5-thinking - Claude 4.5 Opus (Thinking)  (current, default)"
     local id, name = line:match("^([%w%-%.]+)%s+%-%s+(.+)$")
     if id and name then
-      -- Check if this is the current model
       local is_current = name:match("%(current") ~= nil
-      -- Clean up the name
       name = name:gsub("%s*%(current[^)]*%)", ""):gsub("%s*%(default[^)]*%)", "")
       name = vim.trim(name)
 
@@ -2500,12 +2510,43 @@ function M.fetch_models()
     end
   end
 
-  M.available_models = models
-  if current and not M.current_model then
-    M.current_model = current
-  end
+  return models, current
+end
 
-  return models
+---Fetch available models from CLI (async, non-blocking)
+---@param callback? fun(models: table[]) Optional callback when models are loaded
+function M.fetch_models(callback)
+  local stdout_data = {}
+
+  vim.fn.jobstart({ "agent", "--list-models" }, {
+    stdout_buffered = true,
+    on_stdout = function(_, data)
+      if data then
+        for _, line in ipairs(data) do
+          if line ~= "" then
+            table.insert(stdout_data, line)
+          end
+        end
+      end
+    end,
+    on_exit = function(_, exit_code)
+      vim.schedule(function()
+        if exit_code ~= 0 then
+          if callback then callback({}) end
+          return
+        end
+
+        local models, current = parse_model_lines(stdout_data)
+        M.available_models = models
+        if current and not M.current_model then
+          M.current_model = current
+        end
+        M.update_winbar()
+
+        if callback then callback(models) end
+      end)
+    end,
+  })
 end
 
 ---Get current model display name
@@ -2540,34 +2581,36 @@ function M.set_model(model_id)
   vim.notify("Aide: Model set to " .. model_id, vim.log.levels.INFO)
 end
 
----Show model picker
+---Show model picker (fetches models asynchronously, then shows picker)
 function M.pick_model()
-  local models = M.fetch_models()
+  vim.notify("Aide: Fetching models...", vim.log.levels.INFO)
 
-  if #models == 0 then
-    vim.notify("Aide: Could not fetch models", vim.log.levels.WARN)
-    return
-  end
-
-  local items = {}
-  local lookup = {}
-
-  for _, model in ipairs(models) do
-    local display = model.name
-    if model.current then
-      display = display .. " (current)"
+  M.fetch_models(function(models)
+    if #models == 0 then
+      vim.notify("Aide: Could not fetch models", vim.log.levels.WARN)
+      return
     end
-    table.insert(items, display)
-    lookup[display] = model.id
-  end
 
-  vim.ui.select(items, {
-    prompt = "Select Model:",
-  }, function(choice)
-    if choice then
-      local id = lookup[choice]
-      M.set_model(id)
+    local items = {}
+    local lookup = {}
+
+    for _, model in ipairs(models) do
+      local display = model.name
+      if model.current then
+        display = display .. " (current)"
+      end
+      table.insert(items, display)
+      lookup[display] = model.id
     end
+
+    vim.ui.select(items, {
+      prompt = "Select Model:",
+    }, function(choice)
+      if choice then
+        local id = lookup[choice]
+        M.set_model(id)
+      end
+    end)
   end)
 end
 
@@ -2744,5 +2787,3 @@ function M.execute_plan_from_buffer(buf, win)
 end
 
 return M
-
-

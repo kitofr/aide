@@ -103,24 +103,31 @@ end, {
 vim.api.nvim_create_user_command("AideHealth", function()
   local aide = require("aide")
   local health = aide.health()
+  local cfg = require("aide.config").get()
 
   local lines = {
     "Aide Health Check",
     "==================",
     "",
-    "Initialized: " .. tostring(health.initialized),
+    "Initialized: " .. tostring(aide._initialized),
     "CLI available: " .. tostring(health.cli_available),
+    "Backend: " .. (health.backend_name or "unknown"),
   }
 
-  if health.cli_error then
-    table.insert(lines, "CLI error: " .. health.cli_error)
+  if health.backend_version then
+    table.insert(lines, "Backend version: " .. health.backend_version)
   end
 
+  table.insert(lines, "Active sessions: " .. tostring(health.active_sessions or 0))
   table.insert(lines, "")
   table.insert(lines, "Config:")
-  table.insert(lines, "  CLI command: " .. health.config.cli.command)
-  table.insert(lines, "  Output format: " .. health.config.cli.output_format)
-  table.insert(lines, "  UI layout: " .. health.config.ui.layout)
+  table.insert(lines, "  CLI command: " .. cfg.cli.command)
+  table.insert(lines, "  Output format: " .. cfg.cli.output_format)
+  table.insert(lines, "  UI layout: " .. cfg.ui.layout)
+
+  if cfg.model then
+    table.insert(lines, "  Model: " .. cfg.model)
+  end
 
   vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
 end, {
@@ -291,9 +298,9 @@ end, {
   desc = "Show or change AI model",
   complete = function()
     local ui = require("aide.ui")
-    local models = ui.fetch_models()
+    -- Use cached models (fetch_models is async, can't block here)
     local completions = {}
-    for _, model in ipairs(models) do
+    for _, model in ipairs(ui.available_models or {}) do
       table.insert(completions, model.id)
     end
     return completions
@@ -477,8 +484,13 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
   callback = function()
     local backend = require("aide.backend")
     backend.cancel()
+    -- Flush any pending debounced undo stack writes
+    local ok, undo = pcall(require, "aide.undo")
+    if ok then
+      undo.save_now()
+    end
   end,
-  desc = "Cancel running Aide requests on exit",
+  desc = "Cancel running Aide requests and flush undo stack on exit",
 })
 
 -- Setup filetype for aide buffers
@@ -495,5 +507,3 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
   desc = "Configure Aide buffer options",
 })
-
-

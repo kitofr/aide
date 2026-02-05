@@ -150,7 +150,7 @@ local function expand_glob(pattern, project_root)
   -- Filter to only files
   local result = {}
   for _, file in ipairs(files) do
-    local stat = vim.loop.fs_stat(file)
+    local stat = uv.fs_stat(file)
     if stat and stat.type == "file" then
       table.insert(result, file)
     end
@@ -163,57 +163,8 @@ end
 ---@param path string
 ---@return string
 local function get_language(path)
-  local ext = vim.fn.fnamemodify(path, ":e")
-  local lang_map = {
-    lua = "lua",
-    py = "python",
-    js = "javascript",
-    ts = "typescript",
-    jsx = "jsx",
-    tsx = "tsx",
-    rs = "rust",
-    go = "go",
-    rb = "ruby",
-    java = "java",
-    c = "c",
-    cpp = "cpp",
-    h = "c",
-    hpp = "cpp",
-    cs = "csharp",
-    php = "php",
-    swift = "swift",
-    kt = "kotlin",
-    scala = "scala",
-    sh = "bash",
-    bash = "bash",
-    zsh = "zsh",
-    fish = "fish",
-    sql = "sql",
-    json = "json",
-    yaml = "yaml",
-    yml = "yaml",
-    toml = "toml",
-    xml = "xml",
-    html = "html",
-    css = "css",
-    scss = "scss",
-    md = "markdown",
-    vim = "vim",
-    ex = "elixir",
-    exs = "elixir",
-    erl = "erlang",
-    hs = "haskell",
-    ml = "ocaml",
-    clj = "clojure",
-    lisp = "lisp",
-    r = "r",
-    jl = "julia",
-    dart = "dart",
-    zig = "zig",
-    nix = "nix",
-  }
-
-  return lang_map[ext] or ext
+  local util = require("aide.util")
+  return util.get_language(path)
 end
 
 ---Format file content for inclusion in prompt
@@ -290,7 +241,7 @@ function M.parse_reference(ref_str, project_root)
   end
 
   -- Check if directory
-  local stat = vim.loop.fs_stat(resolved)
+  local stat = uv.fs_stat(resolved)
   if stat and stat.type == "directory" then
     ref.type = "directory"
     local files, err = list_directory(resolved)
@@ -436,18 +387,18 @@ function M.complete(prefix, project_root)
     search_dir = project_root .. "/" .. dir
   end
 
-  local stat = vim.loop.fs_stat(search_dir)
+  local stat = uv.fs_stat(search_dir)
   if not stat or stat.type ~= "directory" then
     return candidates
   end
 
-  local handle = vim.loop.fs_scandir(search_dir)
+  local handle = uv.fs_scandir(search_dir)
   if not handle then
     return candidates
   end
 
   while true do
-    local name, type = vim.loop.fs_scandir_next(handle)
+    local name, type = uv.fs_scandir_next(handle)
     if not name then
       break
     end
