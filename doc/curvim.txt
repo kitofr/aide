@@ -9,31 +9,50 @@ CONTENTS                                                      *curvim-contents*
     4. Setup ................................... |curvim-setup|
     5. Commands ................................ |curvim-commands|
     6. Modes ................................... |curvim-modes|
-    7. Keymaps ................................. |curvim-keymaps|
-    8. Configuration ........................... |curvim-configuration|
-    9. Review UI ............................... |curvim-review|
-   10. API ..................................... |curvim-api|
-   11. Troubleshooting ......................... |curvim-troubleshooting|
+    7. Slash Commands .......................... |curvim-slash-commands|
+    8. File References ......................... |curvim-references|
+    9. Quick Actions ........................... |curvim-actions|
+   10. Keymaps ................................. |curvim-keymaps|
+   11. Plan Editor ............................. |curvim-plan-editor|
+   12. Review UI ............................... |curvim-review|
+   13. Undo System ............................. |curvim-undo|
+   14. Project Configuration ................... |curvim-project|
+   15. MCP Integration ......................... |curvim-mcp|
+   16. Telescope Integration ................... |curvim-telescope|
+   17. Configuration ........................... |curvim-configuration|
+   18. API ..................................... |curvim-api|
+   19. Troubleshooting ......................... |curvim-troubleshooting|
 
 ==============================================================================
 1. INTRODUCTION                                           *curvim-introduction*
 
-Curvim brings Cursor Agent-style AI workflows into Neovim. It provides three
+Curvim brings Cursor Agent-style AI workflows into Neovim. It provides four
 modes for interacting with AI:
 
 - Ask: Question & Answer mode (no file edits)
 - Plan: Planning mode (shows what would be done, no edits)
 - Agent: Full agent mode (proposes edits with review UI)
+- Debug: Like Ask, but with diagnostic context included
 
 Curvim integrates with the Cursor CLI (`agent`) and provides a polished UI
 for streaming output, mode switching, and safe file editing with diff review.
 
+Key features:
+- Streaming AI responses with spinner animation
+- Tool call visibility (see what the AI is doing)
+- Safe file editing with mandatory review
+- Undo system with persistent history
+- Telescope integration for file picking
+- Project-level configuration
+- MCP (Model Context Protocol) support
+
 ==============================================================================
 2. REQUIREMENTS                                           *curvim-requirements*
 
-- Neovim >= 0.9.0 (0.10+ recommended for vim.system support)
+- Neovim >= 0.9.0 (0.10+ recommended for vim.uv support)
 - Cursor CLI (`agent` command on PATH)
 - Active Cursor authentication
+- Optional: Telescope.nvim for enhanced file picking
 
 ==============================================================================
 3. INSTALLATION                                           *curvim-installation*
@@ -56,11 +75,6 @@ Using packer.nvim: >lua
     }
 <
 
-Using vim-plug: >vim
-    Plug 'yourusername/curvim.nvim'
-    lua require("curvim").setup()
-<
-
 ==============================================================================
 4. SETUP                                                       *curvim-setup*
 
@@ -70,16 +84,15 @@ Call the setup function in your Neovim configuration: >lua
       -- All options are optional
       cli = {
         command = "agent",       -- CLI command name
-        args = {},               -- Additional CLI arguments
-        timeout = 120000,        -- Timeout in ms (2 minutes)
-        output_format = "stream-json",  -- or "json"
+        timeout = 300000,        -- Timeout in ms (5 minutes)
+        output_format = "stream-json",
+        auto_approve_mcp = true, -- Auto-approve MCP tools
+        force_tools = true,      -- Allow all tools
       },
       ui = {
         layout = "split",        -- "split" or "float"
         split_width = 60,        -- Width of split panel
         split_position = "right", -- "right" or "left"
-        float_width = 0.4,       -- Float width as ratio
-        float_height = 0.8,      -- Float height as ratio
         border = "rounded",      -- Border style
       },
       keymaps = {
@@ -87,12 +100,7 @@ Call the setup function in your Neovim configuration: >lua
         cycle_mode = "<S-Tab>",  -- Cycle modes in panel
         send = "<CR>",           -- Send prompt
         cancel = "<C-c>",        -- Cancel request
-        apply = "a",             -- Apply change (review)
-        reject = "x",            -- Reject change (review)
-        apply_all = "A",         -- Apply all (review)
-        reject_all = "X",        -- Reject all (review)
       },
-      model = nil,               -- Model override (uses CLI default)
     })
 <
 
@@ -102,21 +110,34 @@ Call the setup function in your Neovim configuration: >lua
                                                                   *:CurvimAsk*
 :CurvimAsk [prompt]
     Open Curvim in Ask mode. Answers questions without making any edits.
-    If no prompt is provided, opens an input dialog.
 
                                                                  *:CurvimPlan*
 :CurvimPlan [prompt]
     Open Curvim in Plan mode. Shows what would be done without making edits.
-    Useful for understanding the agent's approach before committing.
 
                                                                 *:CurvimAgent*
 :CurvimAgent [prompt]
-    Open Curvim in Agent mode. Proposes file edits that MUST be reviewed
-    before applying. Opens the review UI after completion.
+    Open Curvim in Agent mode. Proposes file edits with review UI.
 
                                                                *:CurvimToggle*
 :CurvimToggle
     Toggle the Curvim chat panel open/closed.
+
+                                                                  *:CurvimFix*
+:CurvimFix
+    Fix the diagnostic error under the cursor using Agent mode.
+
+                                                               *:CurvimAction*
+:CurvimAction [name]
+    Run a quick action. Opens picker if no name given.
+
+                                                                 *:CurvimUndo*
+:CurvimUndo
+    Open undo history picker (requires Telescope).
+
+                                                             *:CurvimUndoLast*
+:CurvimUndoLast
+    Undo the most recent AI change.
 
                                                                *:CurvimCancel*
 :CurvimCancel
@@ -126,89 +147,343 @@ Call the setup function in your Neovim configuration: >lua
 :CurvimClear
     Clear conversation history for the current project.
 
-                                                               *:CurvimHealth*
-:CurvimHealth
-    Show Curvim health status including CLI availability.
+                                                              *:CurvimContext*
+:CurvimContext {subcmd}
+    Manage multi-file context. Subcommands:
+    - add {file}    Add a file to context
+    - show          Show current context
+    - buffers       Add all open buffers
+    - clear         Clear context
+
+                                                          *:CurvimExecutePlan*
+:CurvimExecutePlan
+    Execute a plan from the current buffer (plan editor).
+    See |curvim-plan-editor| for the plan editing workflow.
+
+                                                              *:CurvimProject*
+:CurvimProject
+    Show current project configuration.
+
+                                                          *:CurvimInitProject*
+:CurvimInitProject [format]
+    Create a project configuration file.
+    Format can be "json" (default) or "text".
+
+                                                                  *:CurvimMCP*
+:CurvimMCP
+    Show configured MCP servers.
+:CurvimMCP!
+    Open Telescope picker for MCP servers.
+
+                                                            *:CurvimResources*
+:CurvimResources
+    Browse MCP resources.
 
                                                                *:CurvimReview*
 :CurvimReview
     Open/close the review UI for pending file changes.
 
+                                                               *:CurvimHealth*
+:CurvimHealth
+    Show Curvim health status including CLI availability.
+
 ==============================================================================
 6. MODES                                                       *curvim-modes*
 
-Curvim has three distinct modes:
+Curvim has four distinct modes. Cycle with <S-Tab> in the chat panel.
 
-ASK MODE                                                      *curvim-mode-ask*
+                                                              *curvim-mode-ask*
+ASK MODE (󰘥)
     Question and answer mode. The AI responds to your questions but does
-    not propose or make any file changes. Use this for:
-    - Understanding code
-    - Getting explanations
-    - General questions
+    not propose or make any file changes.
 
-PLAN MODE                                                    *curvim-mode-plan*
+                                                             *curvim-mode-plan*
+PLAN MODE (󰙅)
     Planning mode. The AI explains what it would do to accomplish a task
-    but does not actually make changes. Use this for:
-    - Understanding the agent's approach
-    - Reviewing strategy before committing
-    - Complex refactoring planning
+    but does not actually make changes. When the plan completes, it opens
+    in an editable buffer (see |curvim-plan-editor|).
 
-AGENT MODE                                                  *curvim-mode-agent*
+                                                            *curvim-mode-agent*
+AGENT MODE (󰚩) — Default
     Full agent mode. The AI proposes concrete file edits that are shown
     in a review UI before applying. Changes are NEVER applied automatically.
-    Use this for:
-    - Writing new code
-    - Refactoring
-    - Bug fixes
-    - Any task requiring file changes
 
-Cycle between modes with <S-Tab> (configurable) while in the chat panel.
+                                                            *curvim-mode-debug*
+DEBUG MODE ()
+    Like Ask mode, but automatically includes debugging context:
+    - Current file diagnostics (errors, warnings)
+    - File path and filetype
+    - Project root
 
 ==============================================================================
-7. KEYMAPS                                                     *curvim-keymaps*
+7. SLASH COMMANDS                                       *curvim-slash-commands*
 
-Default keymaps (configurable in setup):
+Type these in the chat input for quick actions:
 
-GLOBAL KEYMAPS~
-    <leader>cc      Toggle chat panel
+    /explain    Explain the selected code in detail (Ask mode)
+    /fix        Find and fix bugs in the code (Agent mode)
+    /test       Generate comprehensive unit tests (Agent mode)
+    /refactor   Refactor for better quality (Agent mode)
+    /docs       Add documentation comments (Agent mode)
+    /optimize   Optimize for performance (Agent mode)
+    /simplify   Simplify complex code (Agent mode)
+    /review     Code review as a senior engineer (Ask mode)
+    /types      Add type annotations (Agent mode)
+    /help       Show all available commands
 
-CHAT PANEL KEYMAPS~
-    <S-Tab>         Cycle modes (Ask -> Plan -> Agent -> Ask)
-    <CR>            Send prompt (in input area)
-    <C-CR>          Send prompt (insert mode)
+Usage: `/command [additional instructions]`
+Example: `/fix make it handle null values gracefully`
+
+==============================================================================
+8. FILE REFERENCES                                         *curvim-references*
+
+Reference files in your prompts using `@` or `#`:
+>
+    @src/utils.ts refactor to use async/await
+    #components/ explain the component structure
+    @**/*.test.ts show me the testing patterns
+<
+
+Supports:
+- Single files: `@path/to/file.lua`
+- Directories: `@src/components/`
+- Glob patterns: `@**/*.ts`
+
+                                                       *curvim-file-picker*
+TELESCOPE FILE PICKER~
+
+Double-tap `@@` or `##` in the input field to open a Telescope file picker.
+This lets you search and select files from your project.
+
+Single tap inserts the literal character.
+
+AUTO-CONTEXT~
+
+If no file reference is included in your prompt, the current active buffer
+is automatically included as context.
+
+==============================================================================
+9. QUICK ACTIONS                                             *curvim-actions*
+
+Quick actions are pre-defined prompts for common tasks.
+
+:CurvimAction                                                *:CurvimAction*
+    Opens a picker with all available actions.
+
+:CurvimFix                                                      *:CurvimFix*
+    Fixes the diagnostic error under your cursor.
+
+Built-in actions:
+- Explain     — Get detailed explanation
+- Refactor    — Improve code quality
+- Add Tests   — Generate unit tests
+- Document    — Add documentation
+- Fix Bugs    — Find and fix issues
+- Optimize    — Improve performance
+- Add Types   — Add type annotations
+- Simplify    — Reduce complexity
+- Code Review — Get review feedback
+- Security    — Check for vulnerabilities
+
+==============================================================================
+10. KEYMAPS                                                   *curvim-keymaps*
+
+GLOBAL~
+    <leader>cc      Toggle chat panel (configurable)
+
+CHAT PANEL~
+    <S-Tab>         Cycle modes (Agent -> Plan -> Ask -> Debug)
+    <CR>            Send prompt
+    <C-CR>          Send prompt (alternative)
     <C-c>           Cancel running request
     q               Close panel
+    t               Toggle tool details
+    T               Toggle thinking details
+    m               Change model
+    gc              Continue interrupted task
 
-REVIEW UI KEYMAPS~
+INPUT FIELD~
+    @@              Open file picker (double-tap)
+    ##              Open file picker (double-tap)
+    /               Trigger slash command completion (at line start)
+    <C-Space>       Trigger omni-completion
+    <Esc>           Close completion menu / exit insert mode
+
+PLAN EDITOR~
+    <leader>x       Execute plan in Agent mode
+    gx              Execute plan (alternative)
+    q               Close editor (prompts if modified)
+
+REVIEW UI~
     a               Apply current file's changes
     x               Reject current file's changes
     A               Apply all pending changes
     X               Reject all pending changes
-    j               Next file
-    k               Previous file
+    j/k             Navigate files
     <CR>            View diff for current file
+    h/l             Focus original/modified diff
+    <Tab>           Cycle windows
+    ]f/[f           Next/previous file (from diff)
     q               Close review UI
-    <Esc>           Close review UI
 
 ==============================================================================
-8. CONFIGURATION                                         *curvim-configuration*
+11. PLAN EDITOR                                           *curvim-plan-editor*
+
+When Plan mode completes, the generated plan opens in an editable buffer.
+This allows you to review and modify the plan before execution.
+
+WORKFLOW~
+    1. Run a prompt in Plan mode (or use :CurvimBuild)
+    2. AI generates a plan
+    3. Plan opens in a new buffer (markdown format)
+    4. Edit the plan as needed
+    5. Execute with <leader>x or :CurvimExecutePlan
+    6. Or close with q to discard
+
+PLAN EDITOR KEYMAPS~
+    <leader>x       Execute the plan (switches to Agent mode)
+    gx              Execute the plan (alternative)
+    q               Close without executing (prompts if modified)
+    :w              Save plan to file (optional)
+
+The plan buffer uses markdown syntax highlighting. After execution,
+Agent mode takes over and processes the plan, proposing file changes
+through the Review UI.
+
+==============================================================================
+12. REVIEW UI                                                  *curvim-review*
+
+When Agent mode completes with file changes, the Review UI opens in a new tab.
+
+LAYOUT~
+    The review UI shows:
+    - Left: Original file content
+    - Right: Modified file content (with changes)
+    - Bottom: List of files with pending changes
+
+WORKFLOW~
+    1. Agent proposes changes
+    2. Review UI opens with file list
+    3. Navigate files with j/k
+    4. View side-by-side diff with <CR>
+    5. Apply (a) or reject (x) each file
+    6. Or apply all (A) / reject all (X)
+    7. Close with q when done
+
+SAFETY~
+    - Changes are NEVER applied automatically
+    - Each file must be explicitly approved
+    - Rejected changes are discarded
+    - Applied changes write to disk and reload buffers
+
+==============================================================================
+13. UNDO SYSTEM                                                  *curvim-undo*
+
+Curvim maintains an undo stack for AI changes that persists across restarts.
+
+:CurvimUndoLast                                            *:CurvimUndoLast*
+    Instantly revert the most recent AI change.
+
+:CurvimUndo                                                    *:CurvimUndo*
+    Open Telescope picker to browse and select from undo history.
+
+The undo stack is stored in `~/.local/share/nvim/curvim/`.
+
+==============================================================================
+14. PROJECT CONFIGURATION                                     *curvim-project*
+
+Create project-specific instructions that are included in every prompt.
+
+CONFIGURATION FILES~
+    `.curvim`        Plain text or JSON
+    `curvim.json`    JSON format
+    `.cursorrules`   Cursor compatibility
+
+JSON FORMAT~
+>json
+    {
+      "instructions": "This is a TypeScript project...",
+      "model": "claude-3-5-sonnet",
+      "context_files": ["README.md", "tsconfig.json"]
+    }
+<
+
+PLAIN TEXT FORMAT~
+>
+    # .curvim
+    You are working on a Neovim plugin written in Lua.
+    Follow Neovim API conventions and use LuaCATS annotations.
+<
+
+COMMANDS~
+    :CurvimInitProject           Create new project config
+    :CurvimInitProject text      Create plain text format
+    :CurvimProject               View current config
+
+==============================================================================
+15. MCP INTEGRATION                                              *curvim-mcp*
+
+MCP (Model Context Protocol) allows AI to connect to external tools.
+
+Curvim reads MCP configuration from Cursor's config files and makes
+servers available to the agent.
+
+:CurvimMCP                                                      *:CurvimMCP*
+    Show configured MCP servers with status.
+
+USING MCP IN PROMPTS~
+>
+    Use context7 to find React documentation for hooks
+    Search AWS documentation for S3 bucket policies
+    @mcp:context7 find Next.js routing docs
+<
+
+The `@mcp:servername` syntax expands to "using the servername MCP server".
+
+==============================================================================
+16. TELESCOPE INTEGRATION                                   *curvim-telescope*
+
+If Telescope is installed, Curvim provides custom pickers:
+
+:Telescope curvim sessions                           *telescope-curvim-sessions*
+    Browse saved sessions across projects.
+
+:Telescope curvim actions                             *telescope-curvim-actions*
+    Browse and run quick actions.
+
+:Telescope curvim history                             *telescope-curvim-history*
+    Browse conversation history for current project.
+
+:Telescope curvim references                       *telescope-curvim-references*
+    Pick a file to reference in your prompt.
+
+LOADING THE EXTENSION~
+>lua
+    require("telescope").load_extension("curvim")
+<
+
+==============================================================================
+17. CONFIGURATION                                        *curvim-configuration*
 
 COMPLETE CONFIGURATION EXAMPLE~
 >lua
     require("curvim").setup({
+      debug = false,
+      backend = "cursor",
+      
       cli = {
         command = "agent",
-        args = { "--verbose" },
-        timeout = 180000,  -- 3 minutes
+        timeout = 300000,              -- 5 minutes
         output_format = "stream-json",
+        auto_approve_mcp = true,
+        force_tools = true,
       },
+      
       ui = {
-        layout = "float",
-        split_width = 80,
+        layout = "split",              -- "split" or "float"
+        split_width = 60,
         split_position = "right",
-        float_width = 0.5,
-        float_height = 0.9,
-        border = "double",
+        border = "rounded",
         icons = {
           ask = "󰘥 ",
           plan = "󰙅 ",
@@ -219,47 +494,24 @@ COMPLETE CONFIGURATION EXAMPLE~
           pending = "󰦖 ",
         },
       },
+      
       keymaps = {
-        toggle = "<leader>ai",
-        cycle_mode = "<Tab>",
+        toggle = "<leader>cc",
+        cycle_mode = "<S-Tab>",
         send = "<CR>",
         cancel = "<C-c>",
-        apply = "y",
-        reject = "n",
-        apply_all = "Y",
-        reject_all = "N",
+        apply = "a",
+        reject = "x",
+        apply_all = "A",
+        reject_all = "X",
       },
-      model = "claude-3-opus",  -- specific model
+      
+      model = nil,  -- Use CLI default
     })
 <
 
 ==============================================================================
-9. REVIEW UI                                                   *curvim-review*
-
-When Agent mode completes with file changes, the Review UI opens automatically.
-
-The Review UI shows:
-- List of files with pending changes
-- Status indicator (pending/applied/rejected) for each file
-- Side-by-side diff view using Neovim's built-in diff mode
-
-WORKFLOW~
-    1. Agent proposes changes
-    2. Review UI opens with file list
-    3. Navigate files with j/k
-    4. View diffs with <CR>
-    5. Apply (a) or reject (x) each file
-    6. Or apply all (A) / reject all (X)
-    7. Close with q when done
-
-SAFETY~
-    - Changes are NEVER applied automatically
-    - Each file must be explicitly approved
-    - Rejected changes are discarded
-    - Applied changes write to disk and reload open buffers
-
-==============================================================================
-10. API                                                           *curvim-api*
+18. API                                                            *curvim-api*
 
 The Curvim module exposes these functions:
 
@@ -267,19 +519,19 @@ require("curvim").setup({opts})                              *curvim.setup()*
     Initialize Curvim with configuration options.
 
 require("curvim").ask([prompt])                                *curvim.ask()*
-    Run in Ask mode. Opens input dialog if no prompt given.
+    Run in Ask mode.
 
 require("curvim").plan([prompt])                              *curvim.plan()*
-    Run in Plan mode. Opens input dialog if no prompt given.
+    Run in Plan mode.
 
 require("curvim").agent([prompt])                            *curvim.agent()*
-    Run in Agent mode. Opens input dialog if no prompt given.
+    Run in Agent mode.
 
 require("curvim").toggle([mode])                            *curvim.toggle()*
     Toggle the chat panel. Optionally set mode on open.
 
 require("curvim").open([mode])                                *curvim.open()*
-    Open the chat panel. Optionally set mode.
+    Open the chat panel.
 
 require("curvim").close()                                    *curvim.close()*
     Close the chat panel.
@@ -294,10 +546,10 @@ require("curvim").health()                                  *curvim.health()*
     Return health status table.
 
 require("curvim").run(mode, prompt)                            *curvim.run()*
-    Run a specific mode with a prompt. Used internally.
+    Run a specific mode with a prompt.
 
 ==============================================================================
-11. TROUBLESHOOTING                                   *curvim-troubleshooting*
+19. TROUBLESHOOTING                                      *curvim-troubleshooting*
 
 CLI NOT FOUND~
     Error: "CLI command 'agent' not found in PATH"
@@ -320,14 +572,15 @@ TIMEOUT ERRORS~
     
     Increase timeout in config: `cli = { timeout = 300000 }`
 
-PARSE ERRORS~
-    Error: "Failed to parse JSON response"
-    
-    Try switching output format: `cli = { output_format = "json" }`
+COPILOT CONFLICTS~
+    If Tab completion interferes with Copilot:
+    - Curvim does NOT override Tab by default
+    - Use `<C-Space>` for manual omni-completion
+    - Use `@@` or `##` for file picker
 
-NO STREAMING~
-    If streaming doesn't work, fall back to JSON mode:
-    `cli = { output_format = "json" }`
+TELESCOPE NOT FOUND~
+    File picker and some commands require Telescope.
+    Install with your package manager or use fallback UI.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:

@@ -304,6 +304,16 @@ end, {
   desc = "Build/execute plan (! for immediate execution)",
 })
 
+-- :CurvimExecutePlan - Execute plan from current buffer (plan editor)
+vim.api.nvim_create_user_command("CurvimExecutePlan", function()
+  local ui = require("curvim.ui")
+  local buf = vim.api.nvim_get_current_buf()
+  local win = vim.api.nvim_get_current_win()
+  ui.execute_plan_from_buffer(buf, win)
+end, {
+  desc = "Execute plan from current buffer",
+})
+
 -- :CurvimExport - Export output to editable buffer
 vim.api.nvim_create_user_command("CurvimExport", function(opts)
   local ui = require("curvim.ui")
@@ -311,6 +321,19 @@ vim.api.nvim_create_user_command("CurvimExport", function(opts)
 end, {
   nargs = "?",
   desc = "Export output to editable buffer",
+})
+
+-- :CurvimDebugLog - Toggle debug logging
+vim.api.nvim_create_user_command("CurvimDebugLog", function()
+  local config = require("curvim.config")
+  local cfg = config.get()
+  cfg.debug = not cfg.debug
+  vim.notify("Curvim debug logging: " .. (cfg.debug and "ON" or "OFF"), vim.log.levels.INFO)
+  if cfg.debug then
+    vim.notify("Debug messages will appear in :messages", vim.log.levels.INFO)
+  end
+end, {
+  desc = "Toggle Curvim debug logging",
 })
 
 -- :CurvimDebug - Debug session state

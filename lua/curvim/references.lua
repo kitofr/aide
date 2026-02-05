@@ -1,5 +1,5 @@
 ---@ File References for Curvim
----Parses @path syntax and expands to file contents
+---Parses @path and #path syntax and expands to file contents
 
 -- Use vim.uv (0.10+) with fallback to vim.loop (0.9.x)
 local uv = vim.uv or vim.loop
@@ -13,9 +13,9 @@ local M = {}
 ---@field content string? File content
 ---@field error string? Error message if failed
 
----Pattern to match @ references
----Matches @path/to/file.lua, @./relative, @~/home, @**/*.lua
-local REFERENCE_PATTERN = "@([%w%._%-/~%*%[%]%{%}]+)"
+---Pattern to match @ and # references
+---Matches @path/to/file.lua, #path/to/file.lua, @./relative, #~/home, etc.
+local REFERENCE_PATTERN = "[@#]([%w%._%-/~%*%[%]%{%}]+)"
 
 ---Check if a path is a glob pattern
 ---@param path string
@@ -335,9 +335,9 @@ function M.parse_reference(ref_str, project_root)
   return ref
 end
 
----Extract all @ references from text
+---Extract all @ and # references from text
 ---@param text string
----@return string[] List of reference strings (without @)
+---@return string[] List of reference strings (without @ or #)
 function M.extract_references(text)
   local refs = {}
   local seen = {}
@@ -352,7 +352,7 @@ function M.extract_references(text)
   return refs
 end
 
----Expand all @ references in a prompt
+---Expand all @ and # references in a prompt
 ---@param prompt string
 ---@param project_root? string
 ---@return string Expanded prompt
@@ -377,13 +377,13 @@ function M.expand(prompt, project_root)
     table.insert(parsed_refs, ref)
 
     if ref.error then
-      table.insert(errors, string.format("Warning: @%s - %s", ref_str, ref.error))
+      table.insert(errors, string.format("Warning: %s - %s", ref_str, ref.error))
     elseif ref.content then
       table.insert(expanded_contents, ref.content)
     end
   end
 
-  -- Remove @ references from prompt
+  -- Remove @ and # references from prompt
   local clean_prompt = prompt:gsub(REFERENCE_PATTERN, "")
   clean_prompt = clean_prompt:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
 
@@ -408,7 +408,7 @@ function M.expand(prompt, project_root)
   return table.concat(parts, "\n"), parsed_refs
 end
 
----Check if prompt contains any @ references
+---Check if prompt contains any @ or # references
 ---@param prompt string
 ---@return boolean
 function M.has_references(prompt)

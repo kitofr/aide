@@ -199,13 +199,17 @@ end
 
 ---Create a file reference picker (for @file completion)
 ---@param opts? table Telescope options
-function M.references(opts)
+---@param prefix? string Prefix to use (@ or #), defaults to #
+---@param target_buf? number Buffer to insert into (for input field)
+---@param target_win? number Window to focus after selection
+function M.references(opts, prefix, target_buf, target_win)
   if not has_telescope() then
     vim.notify("Curvim: Telescope not installed", vim.log.levels.WARN)
     return
   end
 
   opts = opts or {}
+  prefix = prefix or "#"
 
   local pickers = require("telescope.pickers")
   local finders = require("telescope.finders")
@@ -224,7 +228,7 @@ function M.references(opts)
 
   pickers
     .new(opts, {
-      prompt_title = "Insert File Reference",
+      prompt_title = "Insert File Reference (" .. prefix .. ")",
       finder = finders.new_oneshot_job(cmd, {
         entry_maker = function(entry)
           -- Make path relative to project root
@@ -247,15 +251,47 @@ function M.references(opts)
           actions.close(prompt_bufnr)
           local selection = action_state.get_selected_entry()
           if selection then
-            -- Insert @reference at cursor
-            local ref = "@" .. selection.value
-            vim.api.nvim_put({ ref }, "c", true, true)
+            local ref = prefix .. selection.value
+            
+            -- If we have a target buffer/window, insert there
+            if target_win and vim.api.nvim_win_is_valid(target_win) then
+              vim.api.nvim_set_current_win(target_win)
+            end
+            
+            if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
+              -- Append to the buffer content
+              local lines = vim.api.nvim_buf_get_lines(target_buf, 0, -1, false)
+              local last_line = lines[#lines] or ""
+              -- Add space if there's content
+              if last_line ~= "" and not last_line:match("%s$") then
+                ref = " " .. ref
+              end
+              lines[#lines] = last_line .. ref .. " "
+              vim.api.nvim_buf_set_lines(target_buf, 0, -1, false, lines)
+              -- Move cursor to end
+              vim.api.nvim_win_set_cursor(0, { #lines, #lines[#lines] })
+              -- Enter insert mode
+              vim.cmd("startinsert!")
+            else
+              -- Fallback: insert at cursor
+              vim.api.nvim_put({ ref .. " " }, "c", true, true)
+            end
           end
         end)
         return true
       end,
     })
     :find()
+end
+
+---Open file picker for curvim input (used by keymaps)
+---@param prefix string The prefix (@ or #)
+function M.pick_file_for_input(prefix)
+  local ui = require("curvim.ui")
+  local input_buf = ui.input_buf
+  local input_win = ui.input_win
+  
+  M.references({}, prefix, input_buf, input_win)
 end
 
 ---Create a history picker for current project

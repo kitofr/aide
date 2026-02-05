@@ -154,8 +154,9 @@ function M.run(mode, prompt)
   -- Set context for display in winbar
   ui.set_context(ctx)
 
-  -- Clear previous output and show thinking
+  -- Clear previous output and show thinking/busy state
   ui.clear()
+  ui.set_busy(true, "starting")
   ui.set_thinking(true)
 
   -- Add user message to history
@@ -213,6 +214,7 @@ function M.run(mode, prompt)
           last_tool = nil
           tool_count = 0
           ui.set_thinking(false)
+          ui.set_activity("generating")
           ui.append_text(content)
         end
       elseif chunk.type == "thinking" then
@@ -224,6 +226,7 @@ function M.run(mode, prompt)
             ui.start_thinking()
             is_thinking = true
           end
+          ui.set_activity("thinking")
           -- Stream thinking text with special styling
           ui.append_thinking(content)
         end
@@ -236,21 +239,51 @@ function M.run(mode, prompt)
 
         local tool_name = chunk.tool_name or "tool"
         tool_count = tool_count + 1
+        
+        -- Update activity to show tool usage
+        ui.set_activity("using " .. tool_name)
 
-        -- Track tool with metadata
-        ui.add_tool_call(tool_name, chunk.tool_input)
+        -- Add inline tool (starts in "running" state)
+        local tool_id = ui.add_inline_tool(tool_name, chunk.tool_input)
         
-        -- Update display with collapsible tool section
-        -- Remove old tool lines and re-render
-        if tool_count == 1 then
-          -- First tool - will be shown via render_tool_section
-          ui.append_line("") -- Spacer before tools
-        end
-        
-        -- Refresh to show updated tool section
-        ui.refresh()
+        -- Mark as completed immediately (we don't have async tool results yet)
+        -- In the future, we could track tool IDs and complete them on tool_result
+        vim.defer_fn(function()
+          ui.complete_inline_tool(tool_id)
+        end, 100)
         
         last_tool = tool_name
+      elseif chunk.type == "assistant_with_tools" then
+        -- Handle assistant message that contains tool_use blocks
+        if is_thinking then
+          ui.end_thinking()
+          is_thinking = false
+        end
+        ui.set_thinking(false)
+        
+        -- First append any text content
+        if chunk.content and chunk.content ~= "" then
+          ui.set_activity("generating")
+          ui.append_text(chunk.content)
+        end
+        
+        -- Then process each tool call as inline tools
+        if chunk.tool_calls then
+          for _, tool in ipairs(chunk.tool_calls) do
+            tool_count = tool_count + 1
+            ui.set_activity("using " .. tool.name)
+            
+            -- Add inline tool
+            local tool_id = ui.add_inline_tool(tool.name, tool.input)
+            
+            -- Mark as completed (we don't track async results yet)
+            vim.defer_fn(function()
+              ui.complete_inline_tool(tool_id)
+            end, 100)
+            
+            last_tool = tool.name
+          end
+        end
       elseif chunk.type == "tool_result" then
         -- Skip showing tool results - too verbose
       elseif chunk.type == "file_edit" then
@@ -277,6 +310,7 @@ function M.run(mode, prompt)
 
     ---@param response CurvimResponse
     on_complete = function(response)
+      ui.set_busy(false)
       ui.set_thinking(false)
       ui.append_line("")
       ui.append_line(cfg.ui.icons.success .. " Done")
@@ -296,8 +330,16 @@ function M.run(mode, prompt)
       })
       ui.increment_message_count()
 
+      -- If plan mode and has content, auto-open plan editor
+      if mode == "plan" and text_content ~= "" then
+        ui.append_line("")
+        ui.append_line("📝 Plan ready. Opening editor...")
+
+        vim.defer_fn(function()
+          ui.open_plan_editor(text_content)
+        end, 500)
       -- If agent mode and there are file edits, show review UI
-      if mode == "agent" and #response.file_edits > 0 then
+      elseif mode == "agent" and #response.file_edits > 0 then
         ui.append_line("")
         ui.append_line(string.format("📋 %d file(s) to review. Opening review UI...", #response.file_edits))
 
@@ -309,6 +351,7 @@ function M.run(mode, prompt)
 
     ---@param error_msg string
     on_error = function(error_msg)
+      ui.set_busy(false)
       ui.set_thinking(false)
       ui.append_line("")
       ui.append_line(cfg.ui.icons.error .. " Error: " .. error_msg)

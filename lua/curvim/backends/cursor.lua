@@ -133,13 +133,15 @@ function M.parse_line(line)
   end
 
   local msg_type = data.type
-  
-  -- Debug log all messages when debug mode is enabled
   local cfg = require("curvim.config")
-  if cfg.is_debug() and msg_type then
-    cfg.debug("CLI message type=%s, keys=%s", 
+  
+  -- Debug log when enabled
+  if cfg.is_debug() then
+    local keys = vim.tbl_keys(data)
+    table.sort(keys)
+    cfg.debug("CLI: type=%s keys=[%s]", 
       msg_type or "nil", 
-      table.concat(vim.tbl_keys(data), ","))
+      table.concat(keys, ","))
   end
 
   -- Handle system/init messages - extract session_id
@@ -156,15 +158,35 @@ function M.parse_line(line)
   end
 
   -- Handle assistant message (the main response)
+  -- This can contain both text and tool_use blocks
   if msg_type == "assistant" then
     local content = ""
+    local tool_calls = {}
+    
     if data.message and data.message.content then
       for _, block in ipairs(data.message.content) do
         if block.type == "text" and block.text then
           content = content .. block.text
+        elseif block.type == "tool_use" then
+          -- Extract tool call from content block
+          table.insert(tool_calls, {
+            name = block.name or "tool",
+            input = block.input or {},
+            id = block.id,
+          })
         end
       end
     end
+    
+    -- If we have tool calls, return them as a batch
+    if #tool_calls > 0 then
+      return { 
+        type = "assistant_with_tools", 
+        content = content,
+        tool_calls = tool_calls,
+      }
+    end
+    
     if content ~= "" then
       return { type = "text", content = content }
     end
@@ -198,43 +220,50 @@ function M.parse_line(line)
     return nil
   end
 
-  -- Handle tool calls
-  if msg_type == "tool_use" or msg_type == "tool_call" or msg_type == "tool" then
-    local tool_name = data.name or data.tool_name or data.tool or "tool"
+  -- Handle tool calls - Cursor CLI format
+  -- Format: { "type": "tool_call", "tool_call": { "readToolCall": { "args": {...} } } }
+  if msg_type == "tool_call" then
+    local tool_name = "tool"
     local tool_input = nil
+    local subtype = data.subtype -- "started" or "completed"
     
-    -- Try to extract from nested structure
-    if type(data.tool) == "table" then
-      tool_name = data.tool.name or tool_name
-      tool_input = data.tool.input or data.tool.arguments or data.tool.params
-    end
-    if type(data.message) == "table" then
-      if data.message.name then
-        tool_name = data.message.name
-      end
-      if data.message.input or data.message.arguments then
-        tool_input = data.message.input or data.message.arguments
-      end
-    end
-    
-    -- Try direct fields
-    tool_input = tool_input or data.input or data.arguments or data.params or data.parameters
-    
-    -- Try content array (Claude format)
-    if not tool_input and data.content and type(data.content) == "table" then
-      for _, block in ipairs(data.content) do
-        if block.type == "tool_use" then
-          tool_name = block.name or tool_name
-          tool_input = block.input
+    -- Extract from Cursor CLI tool_call structure
+    if type(data.tool_call) == "table" then
+      -- The tool name is the KEY in the tool_call object (e.g., "readToolCall", "grepToolCall")
+      for key, value in pairs(data.tool_call) do
+        if type(value) == "table" then
+          -- Convert camelCase tool name to readable format
+          -- readToolCall -> Read, grepToolCall -> Grep, etc.
+          tool_name = key:gsub("ToolCall$", ""):gsub("^%l", string.upper)
+          
+          -- Extract args
+          if value.args then
+            tool_input = value.args
+          end
+          
+          -- For completed calls, also check for result
+          if value.result and type(value.result) == "table" then
+            -- Could store result info if needed
+          end
+          
           break
         end
       end
     end
     
-    -- Debug log the raw data if debug mode is enabled
-    local cfg = require("curvim.config")
+    -- Fallback to other formats
+    if tool_name == "tool" then
+      tool_name = data.name or data.tool_name or data["function"] or "tool"
+    end
+    
     if cfg.is_debug() then
-      cfg.debug("Tool call: %s, input: %s", tool_name, vim.inspect(tool_input or {}):sub(1, 200))
+      cfg.debug("Tool call parsed: name=%s, subtype=%s, has_input=%s", 
+        tool_name, subtype or "nil", tool_input and "yes" or "no")
+    end
+    
+    -- Only emit for "started" to avoid duplicates (completed has same info)
+    if subtype == "completed" then
+      return nil -- Skip completed, we already showed started
     end
     
     return {
@@ -242,6 +271,41 @@ function M.parse_line(line)
       tool_name = tool_name,
       tool_input = tool_input,
     }
+  end
+  
+  -- Handle tool_use format (Claude API format)
+  if msg_type == "tool_use" or msg_type == "tool" then
+    local tool_name = data.name or data.tool_name or "tool"
+    local tool_input = data.input or data.arguments or data.params
+    
+    return {
+      type = "tool_call",
+      tool_name = tool_name,
+      tool_input = tool_input,
+    }
+  end
+  
+  -- Handle tool_calls array (batch format)
+  if data.tool_calls and type(data.tool_calls) == "table" and #data.tool_calls > 0 then
+    local tools = {}
+    for _, tc in ipairs(data.tool_calls) do
+      local name = tc.name or (tc["function"] and tc["function"].name) or "tool"
+      local input = tc.input or tc.arguments or (tc["function"] and tc["function"].arguments)
+      -- Parse JSON string arguments
+      if type(input) == "string" then
+        local ok, parsed = pcall(vim.json.decode, input)
+        if ok then input = parsed end
+      end
+      table.insert(tools, { name = name, input = input })
+    end
+    
+    if #tools > 0 then
+      return {
+        type = "assistant_with_tools",
+        content = data.content or "",
+        tool_calls = tools,
+      }
+    end
   end
 
   -- Handle tool results
@@ -266,6 +330,46 @@ function M.parse_line(line)
   -- Handle errors
   if msg_type == "error" then
     return { type = "error", content = data.message or data.error or "Unknown error" }
+  end
+
+  -- Fallback: Try to detect tool calls by looking for tool-related fields
+  -- This catches cases where the type field uses an unexpected value
+  local function find_tool_name(tbl, depth)
+    if depth > 3 then return nil, nil end
+    if type(tbl) ~= "table" then return nil, nil end
+    
+    -- Direct fields that indicate a tool name
+    local name = tbl.name or tbl.tool_name or tbl.function_name
+    local input = tbl.input or tbl.arguments or tbl.parameters or tbl.params
+    
+    if name and type(name) == "string" and name ~= "" then
+      return name, input
+    end
+    
+    -- Check nested tables
+    for key, val in pairs(tbl) do
+      if type(val) == "table" then
+        local found_name, found_input = find_tool_name(val, depth + 1)
+        if found_name then
+          return found_name, found_input or input
+        end
+      end
+    end
+    
+    return nil, nil
+  end
+  
+  -- If we have any data with a name field that looks like a tool, treat it as a tool call
+  local tool_name, tool_input = find_tool_name(data, 0)
+  if tool_name and tool_name ~= "tool" then
+    if cfg.is_debug() then
+      cfg.debug("Fallback tool detection: %s", tool_name)
+    end
+    return {
+      type = "tool_call",
+      tool_name = tool_name,
+      tool_input = tool_input,
+    }
   end
 
   -- Ignore other message types

@@ -43,18 +43,18 @@ Great for troubleshooting issues with full context.
 
 Type these in the chat panel for quick actions:
 
-| Command | Description | Mode |
-|---------|-------------|------|
-| `/explain` | Explain the selected code in detail | Ask |
-| `/fix` | Find and fix bugs in the code | Agent |
-| `/test` | Generate comprehensive unit tests | Agent |
-| `/refactor` | Refactor for better quality | Agent |
-| `/docs` | Add documentation comments | Agent |
-| `/optimize` | Optimize for performance | Agent |
-| `/simplify` | Simplify complex code | Agent |
-| `/review` | Code review as a senior engineer | Ask |
-| `/types` | Add type annotations | Agent |
-| `/help` | Show all available commands | — |
+| Command     | Description                         | Mode  |
+|-------------|-------------------------------------|-------|
+| `/explain`  | Explain the selected code in detail | Ask   |
+| `/fix`      | Find and fix bugs in the code       | Agent |
+| `/test`     | Generate comprehensive unit tests   | Agent |
+| `/refactor` | Refactor for better quality         | Agent |
+| `/docs`     | Add documentation comments          | Agent |
+| `/optimize` | Optimize for performance            | Agent |
+| `/simplify` | Simplify complex code               | Agent |
+| `/review`   | Code review as a senior engineer    | Ask   |
+| `/types`    | Add type annotations                | Agent |
+| `/help`     | Show all available commands         | —     |
 
 **Usage:** `/command [additional instructions]`
 
