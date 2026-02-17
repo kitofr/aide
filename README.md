@@ -54,7 +54,7 @@ Type these in the chat panel for quick actions:
 | `/refactor` | Refactor for better quality | Agent |
 | `/docs` | Add documentation | Agent |
 | `/optimize` | Optimize for performance | Agent |
-| `/review` | Code review | Ask |
+| `/review` | Code review plan | Plan |
 | `/help` | Show all commands | — |
 
 **Example:** `/fix make it handle null values`

@@ -70,10 +70,10 @@ M.builtin = {
   },
   review = {
     name = "Code Review",
-    prompt = "Review this code as a senior engineer. Point out issues, suggest improvements, and highlight what's done well.\n\n{selection}",
-    mode = "ask",
+    prompt = "Review this code as a senior engineer. Produce a structured plan with concrete, actionable items I can execute.\n\nFor each issue found, include:\n1. **What** — describe the problem or improvement\n2. **Where** — file and function/line\n3. **Fix** — the specific change to make\n\nPrioritise by severity (critical > high > medium > low). Also highlight what's done well.\n\n{selection}",
+    mode = "plan",
     icon = "󰈈",
-    description = "Get a code review",
+    description = "Get an actionable code review plan",
   },
   security = {
     name = "Security Audit",

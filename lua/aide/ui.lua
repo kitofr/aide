@@ -53,6 +53,15 @@ M.is_busy = false
 ---@type string? Current activity description
 M.activity = nil
 
+---@type boolean Whether the agent just finished (shows done indicator briefly)
+M.is_done = false
+
+---@type any? Timer to clear the done indicator after a few seconds
+M._done_timer = nil
+
+---@type number? Timestamp (ms) when the current busy session started
+M._busy_start = nil
+
 ---@type table? Current context info for display
 M.current_context = nil
 
@@ -984,7 +993,7 @@ local function setup_input_keymaps(buf)
 
   local function handle_file_trigger(char)
     return function()
-      local now = vim.loop.now()
+      local now = uv.now()
       
       if last_tap.char == char and (now - last_tap.time) < DOUBLE_TAP_MS then
         -- Double tap detected! Delete the first character and open Telescope
@@ -1130,7 +1139,7 @@ function M.open(mode)
 end
 
 ---Get the statusline text for the panel window (single consolidated bar)
----Layout: [mode] | [spinner/context] | [model] | [conv] | [tools] | [thinking]  ...  [hints]
+---Layout: [mode] | [spinner] | [model]                          [? help]
 ---@return string
 local function get_panel_statusline()
   local left = {}
@@ -1141,51 +1150,20 @@ local function get_panel_statusline()
   local label = MODE_LABELS[M.current_mode] or M.current_mode
   table.insert(left, "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*")
 
-  -- Left: spinner when busy or thinking
-  if M.is_busy or M.is_thinking then
+  -- Left: status indicator (done / busy / thinking)
+  if M.is_done and not M.is_busy then
+    local activity = M.activity or "done"
+    table.insert(left, "%#DiagnosticOk# ✓ " .. activity .. " %*")
+  elseif M.is_busy or M.is_thinking then
     local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
     local activity = M.activity or "working"
     table.insert(left, "%#DiagnosticInfo# " .. spinner .. " " .. activity .. " %*")
-  end
-
-  -- Left: context indicator (selection or file)
-  if M.current_context then
-    local ctx = M.current_context
-    if ctx.selection and ctx.selection.text then
-      local lines = ctx.selection.end_line - ctx.selection.start_line + 1
-      table.insert(left, "%#DiagnosticHint# 󰒉 " .. lines .. "L %*")
-    elseif ctx.file_path and ctx.file_path ~= "" then
-      local filename = vim.fn.fnamemodify(ctx.file_path, ":t")
-      table.insert(left, "%#DiagnosticHint# 󰈔 " .. filename .. " %*")
-    end
   end
 
   -- Left: model
   if M.current_model then
     local model_display = M.get_model_display()
     table.insert(left, "%#AideStlModel# " .. model_display .. " %*")
-  end
-
-  -- Left: conversation count
-  if M.message_count > 0 then
-    table.insert(left, "%#AideStlConv# 󰭻 " .. M.message_count .. " %*")
-  else
-    table.insert(left, "%#AideStlDim# new %*")
-  end
-
-  -- Left: tool count
-  if #M.tool_sections > 0 then
-    table.insert(left, "%#AideStlTools# 🔧" .. #M.tool_sections .. " %*")
-  end
-
-  -- Left: thinking indicator
-  if #M.thinking_content > 0 then
-    table.insert(left, "%#AideStlThinking# 💭" .. #M.thinking_content .. " %*")
-  end
-
-  -- Left: plan build hint
-  if M.current_mode == "plan" and #M.output_lines > 5 then
-    table.insert(left, "%#DiagnosticHint# b:build %*")
   end
 
   -- Right: compact help hint
@@ -1609,7 +1587,7 @@ function M.add_inline_tool(tool_name, tool_input)
     input = tool_input,
     details = desc.details,
     state = "running",
-    start_time = vim.loop.now(),
+    start_time = uv.now(),
     duration = nil,
     expanded = false,
     output_line = #M.output_lines + 1, -- Will be rendered at this position
@@ -1634,7 +1612,7 @@ function M.complete_inline_tool(tool_id, result)
   for _, tool in ipairs(M.inline_tools) do
     if tool.id == tool_id then
       tool.state = "completed"
-      tool.duration = (vim.loop.now() - tool.start_time) / 1000
+      tool.duration = (uv.now() - tool.start_time) / 1000
       tool.result = result
       M.refresh()
       return
@@ -1649,7 +1627,7 @@ function M.fail_inline_tool(tool_id, error_msg)
   for _, tool in ipairs(M.inline_tools) do
     if tool.id == tool_id then
       tool.state = "failed"
-      tool.duration = (vim.loop.now() - tool.start_time) / 1000
+      tool.duration = (uv.now() - tool.start_time) / 1000
       tool.result = error_msg or "Failed"
       M.refresh()
       return
@@ -1817,7 +1795,7 @@ function M.show_welcome()
     "│ /test      Generate unit tests          │",
     "│ /refactor  Improve code quality         │",
     "│ /docs      Add documentation            │",
-    "│ /review    Code review feedback         │",
+    "│ /review    Code review plan (b:build)   │",
     "│ /optimize  Improve performance          │",
     "│ /help      Show all commands            │",
     "╰──────────────────────────────────────────╯",
@@ -1928,6 +1906,20 @@ function M.show_help()
   end
 end
 
+---Apply shared padding/visual options to an aide window
+---Uses foldcolumn for left margin and sets fillchars for a clean look
+---@param win number Window handle
+local function apply_window_padding(win)
+  vim.wo[win].foldcolumn = "1"
+  vim.wo[win].foldenable = false
+  -- Use a space fill so the foldcolumn acts as a clean left margin
+  vim.api.nvim_set_option_value(
+    "fillchars",
+    "fold: ,foldopen: ,foldclose: ,foldsep: ,eob: ",
+    { win = win }
+  )
+end
+
 ---Open as a split
 function M.open_split()
   local cfg = config.get()
@@ -1948,9 +1940,9 @@ function M.open_split()
   vim.wo[M.panel_win].linebreak = true
   vim.wo[M.panel_win].cursorline = false
   vim.wo[M.panel_win].winfixwidth = true
-  vim.wo[M.panel_win].foldenable = false
   vim.wo[M.panel_win].winbar = ""
   vim.wo[M.panel_win].statusline = get_panel_statusline()
+  apply_window_padding(M.panel_win)
 
   -- Create input window at bottom of panel
   vim.cmd("belowright split")
@@ -1963,6 +1955,7 @@ function M.open_split()
   vim.wo[M.input_win].signcolumn = "no"
   vim.wo[M.input_win].winfixheight = true
   vim.wo[M.input_win].winbar = M.get_input_winbar()
+  apply_window_padding(M.input_win)
 
   -- Focus input window and enter insert mode
   vim.api.nvim_set_current_win(M.input_win)
@@ -2006,9 +1999,9 @@ function M.open_float()
 
   vim.wo[M.panel_win].wrap = true
   vim.wo[M.panel_win].linebreak = true
-  vim.wo[M.panel_win].foldenable = false
   vim.wo[M.panel_win].winbar = ""
   vim.wo[M.panel_win].statusline = get_panel_statusline()
+  apply_window_padding(M.panel_win)
 
   -- Input window below panel
   M.input_win = vim.api.nvim_open_win(M.input_buf, true, {
@@ -2023,6 +2016,7 @@ function M.open_float()
     title_pos = "center",
   })
 
+  apply_window_padding(M.input_win)
   vim.cmd("startinsert")
 end
 
@@ -2032,7 +2026,14 @@ function M.close()
   stop_spinner()
   M.is_thinking = false
   M.is_busy = false
+  M.is_done = false
   M.activity = nil
+  M._busy_start = nil
+  if M._done_timer then
+    M._done_timer:stop()
+    M._done_timer:close()
+    M._done_timer = nil
+  end
 
   -- Clean up debounce timer
   if M._refresh_timer then
@@ -2222,15 +2223,45 @@ function M.set_busy(busy, activity)
   M.activity = activity or (busy and "working" or nil)
   
   if busy and not was_busy then
+    -- Starting a new task — record start time, clear any previous done indicator
+    M._busy_start = uv.now()
+    M.is_done = false
+    if M._done_timer then
+      M._done_timer:stop()
+    end
     start_spinner()
     M.refresh() -- Show busy banner immediately
   elseif not busy and was_busy then
+    -- Task completed — calculate duration and show done indicator
+    local elapsed = ""
+    if M._busy_start then
+      local ms = uv.now() - M._busy_start
+      if ms < 1000 then
+        elapsed = string.format("%dms", ms)
+      else
+        elapsed = string.format("%.1fs", ms / 1000)
+      end
+      M._busy_start = nil
+    end
+    M.is_done = true
+    M.activity = "done" .. (elapsed ~= "" and (" " .. elapsed) or "")
+
     -- Only stop if also not thinking
     if not M.is_thinking then
       stop_spinner()
-      M.activity = nil
     end
     M.refresh() -- Remove busy banner
+
+    -- Auto-clear the done indicator after 5 seconds
+    if not M._done_timer then
+      M._done_timer = uv.new_timer()
+    end
+    M._done_timer:start(5000, 0, vim.schedule_wrap(function()
+      M.is_done = false
+      M.activity = nil
+      M.update_winbar()
+      M.update_input_winbar()
+    end))
   end
   
   M.update_winbar()
@@ -2249,7 +2280,7 @@ end
 function M.start_thinking()
   M.thinking_start_line = #M.output_lines + 1
   M.thinking_end_line = nil
-  M.thinking_start_time = vim.loop.now()
+  M.thinking_start_time = uv.now()
   M.thinking_duration = nil
 end
 
@@ -2259,7 +2290,7 @@ function M.end_thinking()
     M.thinking_end_line = #M.output_lines
     -- Calculate duration
     if M.thinking_start_time then
-      M.thinking_duration = (vim.loop.now() - M.thinking_start_time) / 1000
+      M.thinking_duration = (uv.now() - M.thinking_start_time) / 1000
     end
     M.collapse_thinking()
   end
@@ -2415,41 +2446,8 @@ function M.send_prompt()
   local aide = require("aide")
   local commands = require("aide.commands")
 
-  -- Check if prompt already contains a file reference (@ or # followed by path)
-  local has_file_ref = prompt:match("[@#][%w%.%-%_/]+")
-  
-  -- If no file reference, try to add current active buffer
-  if not has_file_ref then
-    -- Find the last active "real" buffer (not aide panel)
-    local alt_buf = vim.fn.bufnr("#")
-    local current_file = nil
-    
-    if alt_buf > 0 and vim.api.nvim_buf_is_valid(alt_buf) then
-      local name = vim.api.nvim_buf_get_name(alt_buf)
-      if name and name ~= "" and not name:match("aide://") then
-        current_file = vim.fn.fnamemodify(name, ":~:.")
-      end
-    end
-    
-    -- Fallback: find first listed, loaded buffer that's not aide
-    if not current_file then
-      for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-        if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buflisted then
-          local name = vim.api.nvim_buf_get_name(bufnr)
-          if name and name ~= "" and not name:match("aide://") then
-            current_file = vim.fn.fnamemodify(name, ":~:.")
-            break
-          end
-        end
-      end
-    end
-    
-    -- Prepend file reference if found
-    if current_file then
-      prompt = "#" .. current_file .. " " .. prompt
-      vim.notify("Aide: Using active buffer: " .. current_file, vim.log.levels.INFO)
-    end
-  end
+  -- Note: file context is provided automatically via context.get_context() in init.run().
+  -- Users can explicitly reference files with ## or @@ when needed.
 
   -- Check for slash commands
   if commands.is_command(prompt) then
@@ -2863,3 +2861,4 @@ function M.execute_plan_from_buffer(buf, win)
 end
 
 return M
+

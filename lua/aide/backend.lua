@@ -272,10 +272,17 @@ function M.run(request, callbacks, session_id)
     local stderr = uv.new_pipe(false)
 
     local handle
+    local timeout_timer = nil
+
     handle = uv.spawn(command, {
       args = args,
       stdio = { nil, stdout, stderr },
     }, function(code, signal)
+      if timeout_timer then
+        timeout_timer:stop()
+        timeout_timer:close()
+        timeout_timer = nil
+      end
       stdout:close()
       stderr:close()
       handle:close()
@@ -287,6 +294,22 @@ function M.run(request, callbacks, session_id)
         job.on_error("Failed to spawn CLI process")
       end)
       return job
+    end
+
+    -- Apply timeout (same as vim.system path uses cfg.cli.timeout)
+    local timeout_ms = cfg.cli.timeout
+    if timeout_ms and timeout_ms > 0 then
+      timeout_timer = uv.new_timer()
+      timeout_timer:start(timeout_ms, 0, function()
+        timeout_timer:close()
+        timeout_timer = nil
+        if handle and not handle:is_closing() then
+          handle:kill("sigterm")
+          vim.schedule(function()
+            job.on_error("CLI process timed out after " .. timeout_ms .. "ms")
+          end)
+        end
+      end)
     end
 
     stdout:read_start(function(err, data)
@@ -335,3 +358,4 @@ function M.list_backends()
 end
 
 return M
+

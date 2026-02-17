@@ -489,6 +489,11 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
     if ok then
       undo.save_now()
     end
+    -- Flush any pending debounced conversation history writes
+    local ok2, session = pcall(require, "aide.session")
+    if ok2 and session.flush then
+      session.flush()
+    end
   end,
   desc = "Cancel running Aide requests and flush undo stack on exit",
 })
@@ -507,3 +512,4 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
   desc = "Configure Aide buffer options",
 })
+

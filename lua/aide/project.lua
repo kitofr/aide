@@ -13,6 +13,9 @@ local M = {}
 ---@type table<string, AideProjectConfig> Cache of loaded configs
 M.cache = {}
 
+---@type table<string, {path: string, mtime: number}> Cache metadata for invalidation
+M._cache_meta = {}
+
 ---Config file names to search (in order of priority)
 local CONFIG_FILES = {
   ".aide",
@@ -23,18 +26,32 @@ local CONFIG_FILES = {
 }
 
 ---Load project config from a project root
+---Caches result and auto-invalidates when the config file's mtime changes
 ---@param project_root string
 ---@return AideProjectConfig?
 function M.load(project_root)
-  -- Check cache first
-  if M.cache[project_root] then
-    return M.cache[project_root]
+  local uv = vim.uv or vim.loop
+
+  -- Check cache: validate via mtime if we have metadata
+  if M.cache[project_root] and M._cache_meta[project_root] then
+    local meta = M._cache_meta[project_root]
+    local stat = uv.fs_stat(meta.path)
+    if stat and stat.mtime.sec == meta.mtime then
+      return M.cache[project_root]
+    end
+    -- mtime changed or file deleted — invalidate
+    M.cache[project_root] = nil
+    M._cache_meta[project_root] = nil
   end
 
   for _, filename in ipairs(CONFIG_FILES) do
     local filepath = project_root .. "/" .. filename
+    local stat = uv.fs_stat(filepath)
+    if not stat then
+      goto continue
+    end
+
     local file = io.open(filepath, "r")
-    
     if file then
       local content = file:read("*a")
       file:close()
@@ -58,10 +75,13 @@ function M.load(project_root)
 
         if config then
           M.cache[project_root] = config
+          M._cache_meta[project_root] = { path = filepath, mtime = stat.mtime.sec }
           return config
         end
       end
     end
+
+    ::continue::
   end
 
   -- No config found
@@ -220,3 +240,4 @@ function M.show()
 end
 
 return M
+

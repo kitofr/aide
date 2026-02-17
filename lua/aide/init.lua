@@ -100,13 +100,16 @@ function M.run(mode, prompt)
     prompt = file_expanded_prompt
   end
 
+  -- Save the user-facing prompt (before prepending hidden context)
+  local display_prompt = prompt
+
   -- Include multi-file context if files are added
   local mf_context = multifile.build_context()
   if mf_context ~= "" then
     prompt = mf_context .. "\n\n" .. prompt
   end
 
-  -- Include project-level instructions if available
+  -- Include project-level instructions if available (sent to AI only, not displayed)
   local project_instructions = project.get_instructions(ctx.project_root)
   if project_instructions and project_instructions ~= "" then
     prompt = "Project Instructions:\n" .. project_instructions .. "\n\n---\n\n" .. prompt
@@ -176,8 +179,8 @@ function M.run(mode, prompt)
 
   -- Show user prompt in UI (compact, single line for short prompts)
   local cfg = config.get()
-  local short_prompt = prompt:gsub("\n", " "):sub(1, 60)
-  if #prompt > 60 then short_prompt = short_prompt .. "..." end
+  local short_prompt = display_prompt:gsub("\n", " "):sub(1, 60)
+  if #display_prompt > 60 then short_prompt = short_prompt .. "..." end
   ui.append_line("› " .. short_prompt)
   ui.append_line("")
 

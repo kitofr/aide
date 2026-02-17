@@ -63,9 +63,9 @@ M.commands = {
   },
   review = {
     name = "review",
-    description = "Code review",
-    prompt = "Review this code as a senior engineer. Point out issues and suggest improvements.\n\n```\n{selection}\n```",
-    mode = "ask",
+    description = "Code review with actionable plan",
+    prompt = "Review this code as a senior engineer. Produce a structured plan with concrete, actionable items I can execute.\n\nFor each issue found, include:\n1. **What** — describe the problem or improvement\n2. **Where** — file and function/line\n3. **Fix** — the specific change to make\n\nPrioritise by severity (critical > high > medium > low).\n\n```\n{selection}\n```",
+    mode = "plan",
     requires_selection = true,
   },
   types = {

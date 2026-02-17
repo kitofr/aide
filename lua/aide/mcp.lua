@@ -111,15 +111,13 @@ function M.get_server(name)
   return nil
 end
 
----Fetch tools for a specific MCP server from CLI
+---Parse tool list output into MCPTool table
+---@param output string
 ---@param server_name string
 ---@return MCPTool[]
-function M.get_tools(server_name)
-  local result = vim.fn.system("agent mcp list-tools " .. vim.fn.shellescape(server_name) .. " 2>/dev/null")
+local function parse_tools(output, server_name)
   local tools = {}
-
-  -- Parse output like "- tool-name (arg1, arg2)"
-  for line in result:gmatch("[^\n]+") do
+  for line in output:gmatch("[^\n]+") do
     local tool_name, args = line:match("^%- ([%w_%-]+) %((.*)%)$")
     if tool_name then
       table.insert(tools, {
@@ -129,25 +127,79 @@ function M.get_tools(server_name)
       })
     end
   end
-
   return tools
 end
 
----Get status of all MCP servers from CLI
+---Parse MCP status output into table
+---@param output string
 ---@return table<string, string>
-function M.get_status()
-  local result = vim.fn.system("agent mcp list 2>/dev/null")
+local function parse_status(output)
   local status = {}
-
-  for line in result:gmatch("[^\n]+") do
-    -- Parse "servername: status"
+  for line in output:gmatch("[^\n]+") do
     local name, state = line:match("^([%w_%-%.]+): (.+)$")
     if name and state then
       status[name] = state
     end
   end
-
   return status
+end
+
+---Fetch tools for a specific MCP server from CLI (synchronous)
+---@param server_name string
+---@return MCPTool[]
+function M.get_tools(server_name)
+  local result = vim.fn.system({ "agent", "mcp", "list-tools", server_name })
+  return parse_tools(result, server_name)
+end
+
+---Fetch tools for a specific MCP server from CLI (async)
+---@param server_name string
+---@param callback fun(tools: MCPTool[])
+function M.get_tools_async(server_name, callback)
+  vim.fn.jobstart({ "agent", "mcp", "list-tools", server_name }, {
+    stdout_buffered = true,
+    on_stdout = function(_, data)
+      local output = table.concat(data or {}, "\n")
+      vim.schedule(function()
+        callback(parse_tools(output, server_name))
+      end)
+    end,
+    on_exit = function(_, code)
+      if code ~= 0 then
+        vim.schedule(function()
+          callback({})
+        end)
+      end
+    end,
+  })
+end
+
+---Get status of all MCP servers from CLI (synchronous)
+---@return table<string, string>
+function M.get_status()
+  local result = vim.fn.system({ "agent", "mcp", "list" })
+  return parse_status(result)
+end
+
+---Get status of all MCP servers from CLI (async)
+---@param callback fun(status: table<string, string>)
+function M.get_status_async(callback)
+  vim.fn.jobstart({ "agent", "mcp", "list" }, {
+    stdout_buffered = true,
+    on_stdout = function(_, data)
+      local output = table.concat(data or {}, "\n")
+      vim.schedule(function()
+        callback(parse_status(output))
+      end)
+    end,
+    on_exit = function(_, code)
+      if code ~= 0 then
+        vim.schedule(function()
+          callback({})
+        end)
+      end
+    end,
+  })
 end
 
 ---Get list of server names for completion
@@ -198,18 +250,11 @@ local function format_server(server, status, tools)
   return lines
 end
 
----Show MCP servers in a floating window
-function M.show()
-  local servers = M.get_servers()
-
-  if #servers == 0 then
-    vim.notify("Aide: No MCP servers configured", vim.log.levels.INFO)
-    return
-  end
-
-  -- Fetch status from CLI
-  local status = M.get_status()
-
+---Render the MCP floating window with status and tools data
+---@param servers table[]
+---@param status table<string, string>
+---@param tools_map table<string, MCPTool[]>
+local function render_mcp_window(servers, status, tools_map)
   local lines = {
     "╭─────────────────────────────────────────╮",
     "│          MCP Servers                    │",
@@ -221,11 +266,7 @@ function M.show()
 
   for _, server in ipairs(servers) do
     local server_status = status[server.name]
-    local tools = nil
-    -- Only fetch tools for ready servers
-    if server_status and server_status:match("ready") then
-      tools = M.get_tools(server.name)
-    end
+    local tools = tools_map[server.name]
     for _, line in ipairs(format_server(server, server_status, tools)) do
       table.insert(lines, line)
     end
@@ -285,6 +326,46 @@ function M.show()
       vim.api.nvim_buf_add_highlight(buf, -1, "String", i - 1, 0, -1)
     end
   end
+end
+
+---Show MCP servers in a floating window (async)
+function M.show()
+  local servers = M.get_servers()
+
+  if #servers == 0 then
+    vim.notify("Aide: No MCP servers configured", vim.log.levels.INFO)
+    return
+  end
+
+  -- Fetch status asynchronously, then fetch tools for ready servers
+  M.get_status_async(function(status)
+    local tools_map = {}
+    local ready_servers = {}
+
+    for _, server in ipairs(servers) do
+      local server_status = status[server.name]
+      if server_status and server_status:match("ready") then
+        table.insert(ready_servers, server)
+      end
+    end
+
+    if #ready_servers == 0 then
+      render_mcp_window(servers, status, tools_map)
+      return
+    end
+
+    -- Fetch tools for all ready servers concurrently
+    local pending = #ready_servers
+    for _, server in ipairs(ready_servers) do
+      M.get_tools_async(server.name, function(tools)
+        tools_map[server.name] = tools
+        pending = pending - 1
+        if pending == 0 then
+          render_mcp_window(servers, status, tools_map)
+        end
+      end)
+    end
+  end)
 end
 
 ---Create a Telescope picker for MCP servers
@@ -416,3 +497,4 @@ function M.has_references(prompt)
 end
 
 return M
+

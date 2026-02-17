@@ -42,7 +42,16 @@ local function is_focused()
   return vim.g.aide_nvim_focused ~= false
 end
 
+---Escape a string for safe use inside AppleScript double-quoted strings
+---@param s string
+---@return string
+local function applescript_escape(s)
+  -- AppleScript double-quoted strings need backslash and double-quote escaped
+  return s:gsub("\\", "\\\\"):gsub('"', '\\"')
+end
+
 ---Send a macOS notification using osascript
+---Passes the script via stdin to avoid AppleScript injection
 ---@param title string
 ---@param subtitle string
 ---@param message string
@@ -53,39 +62,46 @@ local function notify_macos(title, subtitle, message, sound)
     sound_cmd = ' sound name "Glass"'
   end
 
-  -- macOS supports subtitle for additional context
   local subtitle_cmd = ""
   if subtitle and subtitle ~= "" then
-    subtitle_cmd = string.format(' subtitle "%s"', subtitle:gsub('"', '\\"'))
+    subtitle_cmd = string.format(' subtitle "%s"', applescript_escape(subtitle))
   end
 
   local script = string.format(
     'display notification "%s" with title "%s"%s%s',
-    message:gsub('"', '\\"'),
-    title:gsub('"', '\\"'),
+    applescript_escape(message),
+    applescript_escape(title),
     subtitle_cmd,
     sound_cmd
   )
 
-  vim.fn.jobstart({ "osascript", "-e", script }, {
+  -- Pass script via stdin to osascript (avoids shell interpretation)
+  local chan = vim.fn.jobstart({ "osascript" }, {
     detach = true,
     on_exit = function(_, code)
       if code ~= 0 then
         -- Fallback: try terminal-notifier if osascript fails
-        local args = {
-          "terminal-notifier",
-          "-title", title,
-          "-message", message,
-          "-sound", "default",
-        }
-        if subtitle and subtitle ~= "" then
-          table.insert(args, "-subtitle")
-          table.insert(args, subtitle)
-        end
-        vim.fn.jobstart(args, { detach = true })
+        vim.schedule(function()
+          local args = {
+            "terminal-notifier",
+            "-title", title,
+            "-message", message,
+            "-sound", "default",
+          }
+          if subtitle and subtitle ~= "" then
+            table.insert(args, "-subtitle")
+            table.insert(args, subtitle)
+          end
+          vim.fn.jobstart(args, { detach = true })
+        end)
       end
     end,
   })
+
+  if chan > 0 then
+    vim.fn.chansend(chan, script)
+    vim.fn.chanclose(chan, "stdin")
+  end
 end
 
 ---Send a Linux notification using notify-send
@@ -364,3 +380,4 @@ function M.setup_focus_tracking()
 end
 
 return M
+

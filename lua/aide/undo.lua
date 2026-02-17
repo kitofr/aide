@@ -36,10 +36,15 @@ M.max_size = 50
 ---@type string? Current session ID for grouping changes
 M.current_session = nil
 
+---@type number Monotonic counter for ID uniqueness within the same second
+local _id_counter = 0
+
 ---Generate a unique ID
+---Uses time + counter + random to avoid collisions even under rapid calls
 ---@return string
 local function generate_id()
-  return string.format("%s-%04x", os.time(), math.random(0, 0xFFFF))
+  _id_counter = _id_counter + 1
+  return string.format("%s-%04x-%04x", os.time(), _id_counter % 0x10000, math.random(0, 0xFFFF))
 end
 
 ---Start a new session (groups changes together for batch undo)
@@ -466,3 +471,4 @@ function M.pick()
 end
 
 return M
+

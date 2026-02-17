@@ -2,6 +2,7 @@
 ---Handles session lifecycle, persistence, and per-project tracking
 
 local storage = require("aide.storage")
+local uv = vim.uv or vim.loop
 
 local M = {}
 
@@ -10,6 +11,15 @@ M.sessions = {}
 
 ---@type table<string, ConversationEntry[]> In-memory conversation history
 M.conversations = {}
+
+---@type table<string, boolean> Tracks which projects have dirty (unsaved) conversations
+M._dirty = {}
+
+---@type any? Timer handle for debounced conversation saves
+M._save_timer = nil
+
+---@type number Debounce interval in ms for conversation disk writes
+M._save_debounce_ms = 2000
 
 ---@class ConversationEntry
 ---@field role "user"|"assistant"
@@ -84,7 +94,33 @@ function M.get_history(project_root)
   return M.conversations[project_root]
 end
 
----Add entry to conversation history (persists to disk)
+---Schedule a debounced flush of dirty conversations to disk
+local function schedule_save()
+  if M._save_timer then
+    M._save_timer:stop()
+  else
+    M._save_timer = uv.new_timer()
+  end
+  M._save_timer:start(M._save_debounce_ms, 0, vim.schedule_wrap(function()
+    M.flush()
+  end))
+end
+
+---Flush all dirty conversations to disk immediately
+function M.flush()
+  for project_root, _ in pairs(M._dirty) do
+    local history = M.conversations[project_root]
+    if history then
+      storage.save_conversation(project_root, history)
+    end
+  end
+  M._dirty = {}
+  if M._save_timer then
+    M._save_timer:stop()
+  end
+end
+
+---Add entry to conversation history (debounced disk persistence)
 ---@param project_root string
 ---@param entry ConversationEntry
 function M.add_to_history(project_root, entry)
@@ -96,8 +132,9 @@ function M.add_to_history(project_root, entry)
   entry.timestamp = entry.timestamp or vim.fn.localtime()
   table.insert(M.conversations[project_root], entry)
 
-  -- Persist to disk
-  storage.save_conversation(project_root, M.conversations[project_root])
+  -- Mark dirty and schedule debounced save
+  M._dirty[project_root] = true
+  schedule_save()
 end
 
 ---Clear conversation history for a project
@@ -176,3 +213,4 @@ function M.stats()
 end
 
 return M
+
