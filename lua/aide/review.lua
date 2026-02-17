@@ -230,7 +230,7 @@ local function create_temp_buffer(content, file_path, suffix)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 
   vim.bo[buf].modifiable = false
-  
+
   -- Setup navigation keymaps
   setup_diff_keymaps(buf)
 
@@ -587,7 +587,10 @@ function M.open(file_edits)
     vim.api.nvim_set_current_win(M.state.list_win)
   end
 
-  vim.notify(string.format("Reviewing %d file(s). Use a/x to apply/reject, q to close.", #file_edits), vim.log.levels.INFO)
+  vim.notify(
+    string.format("Reviewing %d file(s). Use a/x to apply/reject, q to close.", #file_edits),
+    vim.log.levels.INFO
+  )
 end
 
 ---Close the review UI
@@ -669,11 +672,14 @@ function M.review_git_changes()
   local root = context.get_project_root()
 
   -- Get list of modified files from git
-  local result = vim.fn.systemlist("git -C " .. vim.fn.shellescape(root) .. " diff --name-only 2>/dev/null")
+  local result =
+    vim.fn.systemlist("git -C " .. vim.fn.shellescape(root) .. " diff --name-only 2>/dev/null")
 
   if vim.v.shell_error ~= 0 or #result == 0 then
     -- Try staged files too
-    result = vim.fn.systemlist("git -C " .. vim.fn.shellescape(root) .. " diff --cached --name-only 2>/dev/null")
+    result = vim.fn.systemlist(
+      "git -C " .. vim.fn.shellescape(root) .. " diff --cached --name-only 2>/dev/null"
+    )
   end
 
   if vim.v.shell_error ~= 0 then
@@ -694,7 +700,13 @@ function M.review_git_changes()
       local file_path = root .. "/" .. file
 
       -- Get original content (from HEAD)
-      local original = vim.fn.system("git -C " .. vim.fn.shellescape(root) .. " show HEAD:" .. vim.fn.shellescape(file) .. " 2>/dev/null")
+      local original = vim.fn.system(
+        "git -C "
+          .. vim.fn.shellescape(root)
+          .. " show HEAD:"
+          .. vim.fn.shellescape(file)
+          .. " 2>/dev/null"
+      )
       if vim.v.shell_error ~= 0 then
         original = "" -- New file
       end
@@ -732,7 +744,8 @@ function M.quick_diff()
   local root = context.get_project_root()
 
   -- Get full diff
-  local diff = vim.fn.system("git -C " .. vim.fn.shellescape(root) .. " diff --color=never 2>/dev/null")
+  local diff =
+    vim.fn.system("git -C " .. vim.fn.shellescape(root) .. " diff --color=never 2>/dev/null")
 
   if vim.v.shell_error ~= 0 then
     vim.notify("Aide: Not a git repository", vim.log.levels.WARN)
@@ -740,7 +753,9 @@ function M.quick_diff()
   end
 
   if diff == "" then
-    diff = vim.fn.system("git -C " .. vim.fn.shellescape(root) .. " diff --cached --color=never 2>/dev/null")
+    diff = vim.fn.system(
+      "git -C " .. vim.fn.shellescape(root) .. " diff --cached --color=never 2>/dev/null"
+    )
   end
 
   if diff == "" then

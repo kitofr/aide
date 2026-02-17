@@ -1,5 +1,8 @@
 # TODO List for Neovim Plugin
- - [x] Top bar shows: > Project Instructions: This is a Neovim plugin written in Lua...
+
+> **Development log**: See [PROGRESS.md](PROGRESS.md) for the main development log, current state, and TODO items. This file tracks historical completed items.
+
+- [x] Top bar shows: > Project Instructions: This is a Neovim plugin written in Lua...
    - Fixed: display_prompt now preserves the user's original text; project instructions are only sent to the AI, never shown in the chat panel
  - [x] Status bar is still crowded, the important information is mode + status/progress, maybe model. 
   - Fixed: statusline now shows only mode badge + spinner/activity + model + help hint. Removed conversation count, tool count, thinking count, context details, and plan build hints.

@@ -266,11 +266,8 @@ function M.parse_reference(ref_str, project_root)
       end
     end
 
-    ref.content = string.format(
-      "Directory: %s\nFiles:\n- %s",
-      ref_str,
-      table.concat(relative_files, "\n- ")
-    )
+    ref.content =
+      string.format("Directory: %s\nFiles:\n- %s", ref_str, table.concat(relative_files, "\n- "))
 
     return ref
   end

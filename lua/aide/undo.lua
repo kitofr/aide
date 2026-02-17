@@ -106,9 +106,13 @@ function M.save()
     M._save_timer = uv.new_timer()
   end
 
-  M._save_timer:start(M._save_debounce_ms, 0, vim.schedule_wrap(function()
-    M.save_now()
-  end))
+  M._save_timer:start(
+    M._save_debounce_ms,
+    0,
+    vim.schedule_wrap(function()
+      M.save_now()
+    end)
+  )
 end
 
 ---Push a change onto the stack
@@ -387,7 +391,10 @@ function M.undo_session(session_id)
       count = count + 1
       table.insert(files, vim.fn.fnamemodify(change.file_path, ":~:."))
     else
-      vim.notify("Aide: Failed to undo " .. change.file_path .. ": " .. (err or "unknown"), vim.log.levels.WARN)
+      vim.notify(
+        "Aide: Failed to undo " .. change.file_path .. ": " .. (err or "unknown"),
+        vim.log.levels.WARN
+      )
     end
   end
 
@@ -438,8 +445,8 @@ function M.pick()
   local lookup = {}
 
   for _, change in ipairs(changes) do
-    local relative_time = ""
     local diff = os.time() - change.timestamp
+    local relative_time
     if diff < 60 then
       relative_time = "just now"
     elseif diff < 3600 then
@@ -471,4 +478,3 @@ function M.pick()
 end
 
 return M
-

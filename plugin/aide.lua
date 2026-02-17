@@ -425,10 +425,13 @@ end, {
 vim.api.nvim_create_user_command("AideInitProject", function(opts)
   local project = require("aide.project")
   local format = opts.args == "text" and "text" or "json"
-  
+
   local has = project.has_config()
   if has then
-    vim.notify("Aide: Project config already exists. Use :AideProject to view.", vim.log.levels.WARN)
+    vim.notify(
+      "Aide: Project config already exists. Use :AideProject to view.",
+      vim.log.levels.WARN
+    )
     return
   end
 
@@ -512,4 +515,3 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
   desc = "Configure Aide buffer options",
 })
-

@@ -2,6 +2,14 @@
 
 Thanks for your interest in contributing!
 
+## Agent Structure
+
+For AI agents and structured development:
+
+- **[DESIGN-DOCUMENT.md](DESIGN-DOCUMENT.md)** — Architecture, modes, components, extension points
+- **[PROGRESS.md](PROGRESS.md)** — Development log, current state, TODOs, key decisions
+- **[.agents/skills/neovim-plugin/](.agents/skills/neovim-plugin/)** — Skill docs for Neovim plugin development (prerequisites, workflow, API, testing)
+
 ## Development Setup
 
 1. Clone the repo and add it to your Neovim runtime path:

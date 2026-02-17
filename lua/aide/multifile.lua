@@ -263,12 +263,8 @@ function M.build_context(max_size)
   for _, file in ipairs(M.files) do
     local content = get_content(file)
     if content then
-      local formatted = string.format(
-        "File: %s\n```%s\n%s\n```",
-        file.relative,
-        file.language or "",
-        content
-      )
+      local formatted =
+        string.format("File: %s\n```%s\n%s\n```", file.relative, file.language or "", content)
 
       if total_size + #formatted <= max_size then
         table.insert(parts, formatted)
@@ -355,7 +351,8 @@ function M.show()
   local lines = {
     "Aide Multi-file Context",
     string.rep("─", 40),
-    string.format("Files: %d | Lines: %d | Size: %.1fKB",
+    string.format(
+      "Files: %d | Lines: %d | Size: %.1fKB",
       summary.file_count,
       summary.total_lines,
       summary.total_size / 1024

@@ -217,11 +217,13 @@ function M.run(request, callbacks, session_id)
 
       -- Check for errors
       if result.code ~= 0 then
-        local error_msg = stderr_buffer ~= "" and stderr_buffer or "CLI exited with code " .. result.code
+        local error_msg = stderr_buffer ~= "" and stderr_buffer
+          or "CLI exited with code " .. result.code
 
         -- Provide helpful hints for common error codes
         if result.code == 143 then
-          error_msg = "Timeout - task took too long. Press 'c' to continue, or break into smaller steps."
+          error_msg =
+            "Timeout - task took too long. Press 'c' to continue, or break into smaller steps."
         elseif result.code == 137 then
           error_msg = "Out of memory - try a smaller task or increase system resources."
         elseif result.code == 130 then
@@ -358,4 +360,3 @@ function M.list_backends()
 end
 
 return M
-

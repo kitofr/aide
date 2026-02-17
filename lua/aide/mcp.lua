@@ -273,7 +273,10 @@ local function render_mcp_window(servers, status, tools_map)
     table.insert(lines, "")
   end
 
-  table.insert(lines, "─────────────────────────────────────────")
+  table.insert(
+    lines,
+    "─────────────────────────────────────────"
+  )
   table.insert(lines, "")
   table.insert(lines, "Use in prompts:")
   table.insert(lines, '  "Use context7 to find React docs"')
@@ -497,4 +500,3 @@ function M.has_references(prompt)
 end
 
 return M
-

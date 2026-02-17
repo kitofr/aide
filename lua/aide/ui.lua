@@ -65,7 +65,6 @@ M._busy_start = nil
 ---@type table? Current context info for display
 M.current_context = nil
 
-
 ---@type number Current conversation message count
 M.message_count = 0
 
@@ -177,7 +176,7 @@ M.tools_summary_expanded = false
 ---@return string[]
 local function render_single_tool_expanded(tool, index)
   local lines = {}
-  
+
   -- State indicator
   local state_icon = "⠋"
   if tool.state == "completed" then
@@ -185,29 +184,31 @@ local function render_single_tool_expanded(tool, index)
   elseif tool.state == "failed" then
     state_icon = "✗"
   end
-  
+
   -- Duration
   local duration_str = ""
   if tool.duration and tool.duration > 0 then
     duration_str = string.format("%.1fs", tool.duration)
   end
-  
+
   -- Main line: "✓ Read: config.lua                              0.1s"
   local action_target = tool.action
   if tool.target then
     local target = tostring(tool.target)
     local short_target = vim.fn.fnamemodify(target, ":t")
-    if short_target == "" then short_target = target end
+    if short_target == "" then
+      short_target = target
+    end
     if #short_target > 25 then
       short_target = short_target:sub(1, 22) .. "..."
     end
     action_target = action_target .. ": " .. short_target
   end
-  
+
   local main_line = string.format("  %s %s", state_icon, action_target)
   local main_padding = math.max(1, 48 - vim.fn.strdisplaywidth(main_line) - #duration_str)
   table.insert(lines, main_line .. string.rep(" ", main_padding) .. duration_str)
-  
+
   -- Command line if available (like Cursor shows: "$ npx tsc...")
   if tool.target and tool.category == "shell" then
     local cmd = "  │ $ " .. tostring(tool.target)
@@ -216,7 +217,7 @@ local function render_single_tool_expanded(tool, index)
     end
     table.insert(lines, cmd)
   end
-  
+
   -- Result line if available
   if tool.result then
     local result = "  │ " .. tostring(tool.result)
@@ -225,7 +226,7 @@ local function render_single_tool_expanded(tool, index)
     end
     table.insert(lines, result)
   end
-  
+
   return lines
 end
 
@@ -290,7 +291,8 @@ local function render_tool_summary_bar()
 
   -- Main summary bar
   local header = string.format("⚡ Ran: %s", names_str)
-  local suffix = string.format("[%d] %s %s  %s", #M.inline_tools, status_icon, duration_str, expand_icon)
+  local suffix =
+    string.format("[%d] %s %s  %s", #M.inline_tools, status_icon, duration_str, expand_icon)
 
   -- Calculate padding
   local total_width = 52
@@ -319,28 +321,32 @@ local function start_spinner()
   if M.spinner_timer then
     return -- Already running
   end
-  
+
   M.spinner_frame = 1
   M.progress_frame = 1
   M.spinner_timer = uv.new_timer()
-  M.spinner_timer:start(0, 100, vim.schedule_wrap(function()
-    -- Keep spinning while busy OR thinking
-    if not M.is_busy and not M.is_thinking then
-      return
-    end
-    
-    M.spinner_frame = (M.spinner_frame % #SPINNER_FRAMES) + 1
-    M.progress_frame = (M.progress_frame % #PROGRESS_FRAMES) + 1
-    
-    -- Update winbars
-    M.update_winbar()
-    M.update_input_winbar()
-    
-    -- Refresh panel to show animated progress (but not too often)
-    if M.spinner_frame % 2 == 0 then
-      M.refresh()
-    end
-  end))
+  M.spinner_timer:start(
+    0,
+    100,
+    vim.schedule_wrap(function()
+      -- Keep spinning while busy OR thinking
+      if not M.is_busy and not M.is_thinking then
+        return
+      end
+
+      M.spinner_frame = (M.spinner_frame % #SPINNER_FRAMES) + 1
+      M.progress_frame = (M.progress_frame % #PROGRESS_FRAMES) + 1
+
+      -- Update winbars
+      M.update_winbar()
+      M.update_input_winbar()
+
+      -- Refresh panel to show animated progress (but not too often)
+      if M.spinner_frame % 2 == 0 then
+        M.refresh()
+      end
+    end)
+  )
 end
 
 ---Stop spinner animation
@@ -380,13 +386,19 @@ local function create_header()
   if M.is_thinking and #M.thinking_content > 0 then
     local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
     local progress = PROGRESS_FRAMES[M.progress_frame] or PROGRESS_FRAMES[1]
-    
-    table.insert(header, "╭──────────────────────────────────────────────╮")
+
+    table.insert(
+      header,
+      "╭──────────────────────────────────────────────╮"
+    )
     table.insert(header, "│ " .. spinner .. " THINKING" .. string.rep(" ", 35) .. "│")
     table.insert(header, "│    " .. progress .. string.rep(" ", 32) .. "│")
-    table.insert(header, "╰──────────────────────────────────────────────╯")
+    table.insert(
+      header,
+      "╰──────────────────────────────────────────────╯"
+    )
     table.insert(header, "")
-    
+
     -- Advance progress frame
     M.progress_frame = (M.progress_frame % #PROGRESS_FRAMES) + 1
   end
@@ -409,10 +421,14 @@ function M.schedule_refresh()
     M._refresh_timer = uv.new_timer()
   end
 
-  M._refresh_timer:start(M._refresh_debounce_ms, 0, vim.schedule_wrap(function()
-    M._refresh_pending = false
-    M.refresh()
-  end))
+  M._refresh_timer:start(
+    M._refresh_debounce_ms,
+    0,
+    vim.schedule_wrap(function()
+      M._refresh_pending = false
+      M.refresh()
+    end)
+  )
 end
 
 ---Refresh the panel display
@@ -478,7 +494,7 @@ function M.refresh()
   -- Scroll to show the last content line (not padding)
   if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) and content_end_line > 0 then
     local win_height = vim.api.nvim_win_get_height(M.panel_win)
-    
+
     if content_end_line <= win_height - 2 then
       -- Content fits in window - show from top
       vim.api.nvim_win_set_cursor(M.panel_win, { 1, 0 })
@@ -506,8 +522,14 @@ function M.apply_highlights()
 
   for i, line in ipairs(lines) do
     -- Busy status banner (high priority - check first)
-    if line:match("^╭──────────────────────────────────────────────╮$") or
-       line:match("^╰──────────────────────────────────────────────╯$") then
+    if
+      line:match(
+        "^╭──────────────────────────────────────────────╮$"
+      )
+      or line:match(
+        "^╰──────────────────────────────────────────────╯$"
+      )
+    then
       vim.api.nvim_buf_add_highlight(M.panel_buf, ns, "AideBusyBorder", i - 1, 0, -1)
     elseif line:match("^│ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]") then
       -- Status line with spinner and activity
@@ -599,7 +621,7 @@ function M.setup_highlights()
   hl("AideToolItem", { link = "Comment" })
   hl("AideToolDetail", { link = "NonText" })
   hl("AideToolBorder", { link = "NonText" })
-  
+
   -- Panel statusline (airline-style bar)
   hl("AideStlModel", { link = "StatusLine" })
   hl("AideStlConv", { link = "StatusLine" })
@@ -613,7 +635,7 @@ function M.setup_highlights()
   hl("AideFileRef", { link = "Directory" })
   hl("AideMcpRef", { link = "Special" })
   hl("AideSlashCmd", { link = "Keyword" })
-  
+
   -- Status banner highlights
   hl("AideBusy", { link = "DiagnosticWarn" })
   hl("AideBusyBorder", { link = "DiagnosticWarn" })
@@ -625,26 +647,28 @@ end
 local function setup_input_syntax(buf)
   -- Create a namespace for input highlights
   local ns = vim.api.nvim_create_namespace("aide_input_hl")
-  
+
   -- Set up autocmd to highlight on text change
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     buffer = buf,
     callback = function()
       vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-      
+
       local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
       for lnum, line in ipairs(lines) do
         -- Highlight @file and #file references
         local start = 1
         while true do
           local s, e = line:find("[@#][%w%.%-%_/]+", start)
-          if not s then break end
+          if not s then
+            break
+          end
           local ref = line:sub(s, e)
           local hl_group = ref:match("^@mcp:") and "AideMcpRef" or "AideFileRef"
           vim.api.nvim_buf_add_highlight(buf, ns, hl_group, lnum - 1, s - 1, e)
           start = e + 1
         end
-        
+
         -- Highlight /commands at start of line
         local cmd_s, cmd_e = line:find("^/[%w_%-]+")
         if cmd_s then
@@ -699,7 +723,7 @@ local function create_panel_buffer()
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "markdown"  -- Use markdown for code block highlighting
+  vim.bo[buf].filetype = "markdown" -- Use markdown for code block highlighting
   vim.bo[buf].modifiable = false
 
   pcall(vim.api.nvim_buf_set_name, buf, "aide://chat")
@@ -750,25 +774,25 @@ local function aide_complete(findstart, base)
       local ref_prefix = base:sub(1, 1)
       local prefix = base:gsub("^[@#]", ""):lower()
       local seen = {}
-      
+
       -- First: Open buffers (highest priority)
       local bufs = vim.api.nvim_list_bufs()
       for _, bufnr in ipairs(bufs) do
         local is_loaded = vim.api.nvim_buf_is_loaded(bufnr)
         local is_listed = vim.bo[bufnr].buflisted
-        
+
         if is_loaded and is_listed then
           local name = vim.api.nvim_buf_get_name(bufnr)
           if name and name ~= "" and not name:match("aide://") then
             -- Get relative path
             local rel_path = vim.fn.fnamemodify(name, ":~:.")
             local filename = vim.fn.fnamemodify(name, ":t")
-            
+
             -- Match if no prefix or prefix matches path/filename
-            local matches = prefix == "" 
+            local matches = prefix == ""
               or (rel_path and rel_path:lower():find(prefix, 1, true))
               or (filename and filename:lower():find(prefix, 1, true))
-            
+
             if matches and not seen[rel_path] then
               seen[rel_path] = true
               -- Check if buffer has unsaved changes
@@ -782,7 +806,7 @@ local function aide_complete(findstart, base)
           end
         end
       end
-      
+
       -- Second: Files from references module (if available)
       local ok, references = pcall(require, "aide.references")
       if ok and references.complete then
@@ -798,7 +822,7 @@ local function aide_complete(findstart, base)
           end
         end
       end
-      
+
       -- If no completions found, show hint
       if #completions == 0 then
         table.insert(completions, {
@@ -994,16 +1018,16 @@ local function setup_input_keymaps(buf)
   local function handle_file_trigger(char)
     return function()
       local now = uv.now()
-      
+
       if last_tap.char == char and (now - last_tap.time) < DOUBLE_TAP_MS then
         -- Double tap detected! Delete the first character and open Telescope
         last_tap.char = nil
         last_tap.time = 0
-        
+
         -- Delete the previously inserted character
         local keys = vim.api.nvim_replace_termcodes("<BS>", true, false, true)
         vim.api.nvim_feedkeys(keys, "n", false)
-        
+
         if has_telescope then
           vim.schedule(function()
             vim.cmd("stopinsert")
@@ -1013,7 +1037,8 @@ local function setup_input_keymaps(buf)
         else
           -- Fallback: trigger omni-completion
           vim.schedule(function()
-            local omni_keys = vim.api.nvim_replace_termcodes(char .. "<C-x><C-o><C-p>", true, false, true)
+            local omni_keys =
+              vim.api.nvim_replace_termcodes(char .. "<C-x><C-o><C-p>", true, false, true)
             vim.api.nvim_feedkeys(omni_keys, "n", false)
           end)
         end
@@ -1231,7 +1256,7 @@ local KNOWN_TOOLS = {
   ["EditNotebook"] = { action = "Editing notebook", category = "write" },
   ["FetchMcpResource"] = { action = "Fetching MCP resource", category = "mcp" },
   ["ListMcpResources"] = { action = "Listing MCP resources", category = "mcp" },
-  
+
   -- File operations (lowercase variants)
   ["read_file"] = { action = "Reading file", category = "read" },
   ["read"] = { action = "Reading file", category = "read" },
@@ -1244,7 +1269,7 @@ local KNOWN_TOOLS = {
   ["strreplace"] = { action = "Replacing text", category = "write" },
   ["delete_file"] = { action = "Deleting file", category = "write" },
   ["delete"] = { action = "Deleting", category = "write" },
-  
+
   -- Search operations
   ["grep"] = { action = "Searching code", category = "search" },
   ["ripgrep"] = { action = "Searching code", category = "search" },
@@ -1253,30 +1278,30 @@ local KNOWN_TOOLS = {
   ["glob"] = { action = "Finding files", category = "search" },
   ["list_dir"] = { action = "Listing directory", category = "read" },
   ["ls"] = { action = "Listing directory", category = "read" },
-  
+
   -- Shell operations
   ["shell"] = { action = "Running command", category = "shell" },
   ["bash"] = { action = "Running bash", category = "shell" },
   ["run_command"] = { action = "Running command", category = "shell" },
   ["terminal"] = { action = "Running terminal", category = "shell" },
   ["exec"] = { action = "Executing", category = "shell" },
-  
+
   -- Git operations
   ["git_diff"] = { action = "Getting diff", category = "git" },
   ["git_status"] = { action = "Git status", category = "git" },
   ["git_log"] = { action = "Git log", category = "git" },
   ["git_blame"] = { action = "Git blame", category = "git" },
-  
+
   -- Web operations
   ["fetch"] = { action = "Fetching URL", category = "web" },
   ["webfetch"] = { action = "Fetching URL", category = "web" },
   ["http"] = { action = "HTTP request", category = "web" },
-  
+
   -- LSP operations
   ["get_definition"] = { action = "Getting definition", category = "lsp" },
   ["find_references"] = { action = "Finding references", category = "lsp" },
   ["hover"] = { action = "Getting hover info", category = "lsp" },
-  
+
   -- Cursor/Claude specific
   ["todowrite"] = { action = "Writing todos", category = "other" },
   ["todo_write"] = { action = "Writing todos", category = "other" },
@@ -1288,15 +1313,17 @@ local KNOWN_TOOLS = {
 ---@return ToolDescription
 local function describe_tool(tool_name, tool_input)
   tool_input = tool_input or {}
-  
+
   -- Debug log when we get a generic tool name
   local cfg = require("aide.config")
   if cfg.is_debug() then
-    cfg.debug("describe_tool: name=%s, input_keys=%s", 
+    cfg.debug(
+      "describe_tool: name=%s, input_keys=%s",
       tool_name or "nil",
-      tool_input and table.concat(vim.tbl_keys(tool_input), ",") or "nil")
+      tool_input and table.concat(vim.tbl_keys(tool_input), ",") or "nil"
+    )
   end
-  
+
   -- If we got "tool" as the name, try to infer from input
   if tool_name == "tool" or tool_name == nil or tool_name == "" then
     -- Try to guess from common input field patterns
@@ -1316,31 +1343,39 @@ local function describe_tool(tool_name, tool_input)
       tool_name = "tool"
     end
   end
-  
+
   local result = {
     action = "Using",
     target = nil,
     details = {},
     category = "other",
   }
-  
+
   local name_lower = tool_name:lower()
-  
+
   -- First check for known tools by exact name and variations
-  local known = KNOWN_TOOLS[name_lower] 
-    or KNOWN_TOOLS[name_lower:gsub("-", "_")] 
+  local known = KNOWN_TOOLS[name_lower]
+    or KNOWN_TOOLS[name_lower:gsub("-", "_")]
     or KNOWN_TOOLS[name_lower:gsub("_", "-")]
     or KNOWN_TOOLS[tool_name] -- Try original case
   if known then
     result.action = known.action
     result.category = known.category
     -- Try to extract target from common input fields
-    result.target = tool_input.path or tool_input.file or tool_input.file_path 
-      or tool_input.pattern or tool_input.query or tool_input.command
-      or tool_input.url or tool_input.directory or tool_input.glob_pattern
-      or tool_input.target_directory or tool_input.search_phrase
-      or tool_input.libraryId or tool_input.libraryName
-    
+    result.target = tool_input.path
+      or tool_input.file
+      or tool_input.file_path
+      or tool_input.pattern
+      or tool_input.query
+      or tool_input.command
+      or tool_input.url
+      or tool_input.directory
+      or tool_input.glob_pattern
+      or tool_input.target_directory
+      or tool_input.search_phrase
+      or tool_input.libraryId
+      or tool_input.libraryName
+
     -- Add details from input based on category
     if result.category == "search" then
       if tool_input.pattern then
@@ -1365,51 +1400,70 @@ local function describe_tool(tool_name, tool_input)
         result.target = tool_input.url:match("([^/]+/[^/]+)$") or tool_input.url
       end
     end
-    
+
     return result
   end
-  
+
   -- File reading operations
   if name_lower:match("read") or name_lower == "cat" or name_lower == "view" then
     result.action = "Reading file"
     result.target = tool_input.path or tool_input.file_path or tool_input.file
     result.category = "read"
     if tool_input.start_line or tool_input.end_line then
-      table.insert(result.details, string.format("Lines %s-%s", 
-        tool_input.start_line or "1", 
-        tool_input.end_line or "end"))
+      table.insert(
+        result.details,
+        string.format("Lines %s-%s", tool_input.start_line or "1", tool_input.end_line or "end")
+      )
     end
-    
+
   -- File writing/editing operations
-  elseif name_lower:match("write") or name_lower:match("edit") or name_lower:match("str_replace") or name_lower:match("patch") then
+  elseif
+    name_lower:match("write")
+    or name_lower:match("edit")
+    or name_lower:match("str_replace")
+    or name_lower:match("patch")
+  then
     result.action = "Editing file"
     result.target = tool_input.path or tool_input.file_path or tool_input.file
     result.category = "write"
     if tool_input.old_string then
       local old = tool_input.old_string:sub(1, 30):gsub("\n", "↵")
-      if #tool_input.old_string > 30 then old = old .. "..." end
-      table.insert(result.details, "Replacing: \"" .. old .. "\"")
+      if #tool_input.old_string > 30 then
+        old = old .. "..."
+      end
+      table.insert(result.details, 'Replacing: "' .. old .. '"')
     end
     if tool_input.new_string then
       local new = tool_input.new_string:sub(1, 30):gsub("\n", "↵")
-      if #tool_input.new_string > 30 then new = new .. "..." end
-      table.insert(result.details, "With: \"" .. new .. "\"")
+      if #tool_input.new_string > 30 then
+        new = new .. "..."
+      end
+      table.insert(result.details, 'With: "' .. new .. '"')
     end
-    
+
   -- File creation
-  elseif name_lower:match("create") or name_lower:match("touch") or name_lower:match("new_file") then
+  elseif
+    name_lower:match("create")
+    or name_lower:match("touch")
+    or name_lower:match("new_file")
+  then
     result.action = "Creating file"
     result.target = tool_input.path or tool_input.file_path
     result.category = "write"
-    
+
   -- File deletion
   elseif name_lower:match("delete") or name_lower:match("remove") or name_lower == "rm" then
     result.action = "Deleting"
     result.target = tool_input.path or tool_input.file_path
     result.category = "write"
-    
+
   -- Search operations
-  elseif name_lower:match("search") or name_lower:match("grep") or name_lower:match("ripgrep") or name_lower == "rg" then
+  elseif
+    name_lower:match("search")
+    or name_lower:match("grep")
+    or name_lower:match("ripgrep")
+    or name_lower == "rg"
+  then
     result.action = "Searching"
     result.target = tool_input.pattern or tool_input.query or tool_input.regex
     result.category = "search"
@@ -1419,7 +1473,7 @@ local function describe_tool(tool_name, tool_input)
     if tool_input.include or tool_input.glob then
       table.insert(result.details, "Files: " .. (tool_input.include or tool_input.glob))
     end
-    
+
   -- File finding
   elseif name_lower:match("find") or name_lower:match("glob") or name_lower:match("locate") then
     result.action = "Finding files"
@@ -1428,22 +1482,29 @@ local function describe_tool(tool_name, tool_input)
     if tool_input.path or tool_input.directory then
       table.insert(result.details, "In: " .. (tool_input.path or tool_input.directory))
     end
-    
+
   -- Shell/command operations
-  elseif name_lower:match("run") or name_lower:match("exec") or name_lower:match("shell") or name_lower:match("bash") or name_lower:match("command") or name_lower:match("terminal") then
+  elseif
+    name_lower:match("run")
+    or name_lower:match("exec")
+    or name_lower:match("shell")
+    or name_lower:match("bash")
+    or name_lower:match("command")
+    or name_lower:match("terminal")
+  then
     result.action = "Running command"
     result.target = tool_input.command or tool_input.cmd
     result.category = "shell"
     if tool_input.working_directory or tool_input.cwd then
       table.insert(result.details, "In: " .. (tool_input.working_directory or tool_input.cwd))
     end
-    
+
   -- Directory listing
   elseif name_lower:match("list") or name_lower == "ls" or name_lower:match("dir") then
     result.action = "Listing directory"
     result.target = tool_input.path or tool_input.directory or "."
     result.category = "read"
-    
+
   -- LSP operations
   elseif name_lower:match("definition") then
     result.action = "Getting definition"
@@ -1457,7 +1518,7 @@ local function describe_tool(tool_name, tool_input)
     result.action = "Getting info"
     result.target = tool_input.symbol or tool_input.word
     result.category = "lsp"
-    
+
   -- Git operations
   elseif name_lower:match("git") then
     if name_lower:match("diff") then
@@ -1477,18 +1538,23 @@ local function describe_tool(tool_name, tool_input)
       result.action = "Git " .. name_lower:gsub("git_?", "")
     end
     result.category = "git"
-    
+
   -- Web/fetch operations
-  elseif name_lower:match("fetch") or name_lower:match("http") or name_lower:match("curl") or name_lower:match("request") then
+  elseif
+    name_lower:match("fetch")
+    or name_lower:match("http")
+    or name_lower:match("curl")
+    or name_lower:match("request")
+  then
     result.action = "Fetching URL"
     result.target = tool_input.url or tool_input.uri
     result.category = "web"
-    
+
   -- MCP operations
   elseif name_lower:match("mcp") then
     result.action = "MCP: " .. tool_name:gsub("mcp_?", "")
     result.category = "mcp"
-    
+
   -- Default: try to extract something useful from tool name patterns
   else
     -- Try to identify category from tool name
@@ -1497,16 +1563,31 @@ local function describe_tool(tool_name, tool_input)
       -- Clean up MCP tool names
       local clean_name = tool_name:gsub("^[%w_]+-", ""):gsub("_", " ")
       result.action = "MCP: " .. clean_name
-    elseif name_lower:match("read") or name_lower:match("get") or name_lower:match("fetch") or name_lower:match("list") then
+    elseif
+      name_lower:match("read")
+      or name_lower:match("get")
+      or name_lower:match("fetch")
+      or name_lower:match("list")
+    then
       result.category = "read"
       result.action = tool_name:gsub("_", " "):gsub("^%l", string.upper)
-    elseif name_lower:match("write") or name_lower:match("create") or name_lower:match("edit") or name_lower:match("update") then
+    elseif
+      name_lower:match("write")
+      or name_lower:match("create")
+      or name_lower:match("edit")
+      or name_lower:match("update")
+    then
       result.category = "write"
       result.action = tool_name:gsub("_", " "):gsub("^%l", string.upper)
     elseif name_lower:match("search") or name_lower:match("find") or name_lower:match("query") then
       result.category = "search"
       result.action = tool_name:gsub("_", " "):gsub("^%l", string.upper)
-    elseif name_lower:match("run") or name_lower:match("exec") or name_lower:match("shell") or name_lower:match("command") then
+    elseif
+      name_lower:match("run")
+      or name_lower:match("exec")
+      or name_lower:match("shell")
+      or name_lower:match("command")
+    then
       result.category = "shell"
       result.action = tool_name:gsub("_", " "):gsub("^%l", string.upper)
     elseif name_lower:match("git") then
@@ -1515,25 +1596,35 @@ local function describe_tool(tool_name, tool_input)
     else
       result.action = tool_name:gsub("_", " "):gsub("^%l", string.upper)
     end
-    
+
     -- Try common parameter names for target
-    result.target = tool_input.path or tool_input.file or tool_input.file_path
-      or tool_input.query or tool_input.pattern or tool_input.command 
-      or tool_input.url or tool_input.directory or tool_input.glob_pattern
-      or tool_input.target_directory or tool_input.libraryId or tool_input.libraryName
-    
+    result.target = tool_input.path
+      or tool_input.file
+      or tool_input.file_path
+      or tool_input.query
+      or tool_input.pattern
+      or tool_input.command
+      or tool_input.url
+      or tool_input.directory
+      or tool_input.glob_pattern
+      or tool_input.target_directory
+      or tool_input.libraryId
+      or tool_input.libraryName
+
     -- Add any useful details from input
     for key, value in pairs(tool_input) do
       if type(value) == "string" and #value > 0 and #value < 100 then
         if key ~= "path" and key ~= "file" and key ~= "query" and key ~= "command" then
           local detail = key:gsub("_", " ") .. ": " .. tostring(value):sub(1, 50)
           table.insert(result.details, detail)
-          if #result.details >= 2 then break end
+          if #result.details >= 2 then
+            break
+          end
         end
       end
     end
   end
-  
+
   return result
 end
 
@@ -1542,7 +1633,7 @@ end
 ---@param tool_input? table
 function M.add_tool_call(tool_name, tool_input)
   local desc = describe_tool(tool_name, tool_input)
-  
+
   local entry = {
     name = tool_name,
     action = desc.action,
@@ -1552,7 +1643,7 @@ function M.add_tool_call(tool_name, tool_input)
     input = tool_input,
     timestamp = os.time(),
   }
-  
+
   table.insert(M.tool_sections, entry)
 end
 
@@ -1574,10 +1665,10 @@ end
 ---@return number tool_id The ID of the created tool
 function M.add_inline_tool(tool_name, tool_input)
   local desc = describe_tool(tool_name, tool_input)
-  
+
   M.tool_id_counter = M.tool_id_counter + 1
   local tool_id = M.tool_id_counter
-  
+
   local tool = {
     id = tool_id,
     name = tool_name,
@@ -1593,15 +1684,15 @@ function M.add_inline_tool(tool_name, tool_input)
     output_line = #M.output_lines + 1, -- Will be rendered at this position
     result = nil,
   }
-  
+
   table.insert(M.inline_tools, tool)
-  
+
   -- Also add to legacy tool_sections for compatibility
   M.add_tool_call(tool_name, tool_input)
-  
+
   -- Trigger refresh to show the tool inline
   M.refresh()
-  
+
   return tool_id
 end
 
@@ -1653,10 +1744,10 @@ function M.toggle_all_inline_tools()
     vim.notify("No tools to toggle", vim.log.levels.INFO)
     return
   end
-  
+
   M.tools_summary_expanded = not M.tools_summary_expanded
   M.refresh()
-  
+
   local state = M.tools_summary_expanded and "expanded" or "collapsed"
   vim.notify("Tools " .. state, vim.log.levels.INFO)
 end
@@ -1667,9 +1758,9 @@ local function render_tools_collapsed()
   if #M.tool_sections == 0 then
     return {}
   end
-  
+
   local lines = {}
-  
+
   -- Get recent tools for summary
   local recent = {}
   local start_idx = math.max(1, #M.tool_sections - 2)
@@ -1678,12 +1769,28 @@ local function render_tools_collapsed()
     local icon = CATEGORY_ICONS[tool.category] or "⚙️"
     table.insert(recent, icon .. " " .. tool.action)
   end
-  
+
   table.insert(lines, "")
-  table.insert(lines, "╭─ Ran " .. #M.tool_sections .. " tool" .. (#M.tool_sections > 1 and "s" or "") .. " ─────────────────────────────╮")
-  table.insert(lines, "│ " .. table.concat(recent, " → ") .. string.rep(" ", math.max(0, 42 - #table.concat(recent, " → "))) .. " │")
-  table.insert(lines, "╰─────────────────────────── [t to expand] ─╯")
-  
+  table.insert(
+    lines,
+    "╭─ Ran "
+      .. #M.tool_sections
+      .. " tool"
+      .. (#M.tool_sections > 1 and "s" or "")
+      .. " ─────────────────────────────╮"
+  )
+  table.insert(
+    lines,
+    "│ "
+      .. table.concat(recent, " → ")
+      .. string.rep(" ", math.max(0, 42 - #table.concat(recent, " → ")))
+      .. " │"
+  )
+  table.insert(
+    lines,
+    "╰─────────────────────────── [t to expand] ─╯"
+  )
+
   return lines
 end
 
@@ -1693,10 +1800,10 @@ local function render_tools_expanded()
   if #M.tool_sections == 0 then
     return {}
   end
-  
+
   local lines = {}
   table.insert(lines, "")
-  
+
   for i, tool in ipairs(M.tool_sections) do
     -- Header like Cursor: "Ran command: xxx" or "Read file: xxx"
     local icon = CATEGORY_ICONS[tool.category] or "⚙️"
@@ -1704,9 +1811,12 @@ local function render_tools_expanded()
     if tool.name and tool.name ~= "tool" and tool.name ~= tool.action then
       header = header .. ": " .. tool.name
     end
-    
-    table.insert(lines, "╭─ " .. header .. " " .. string.rep("─", math.max(1, 43 - #header)) .. "╮")
-    
+
+    table.insert(
+      lines,
+      "╭─ " .. header .. " " .. string.rep("─", math.max(1, 43 - #header)) .. "╮"
+    )
+
     -- Show the actual command/path with highlighting
     if tool.target then
       local target = tostring(tool.target)
@@ -1714,9 +1824,12 @@ local function render_tools_expanded()
         target = target:sub(1, 47) .. "..."
       end
       -- Show as code-like block
-      table.insert(lines, "│ $ " .. target .. string.rep(" ", math.max(0, 43 - #target)) .. " │")
+      table.insert(
+        lines,
+        "│ $ " .. target .. string.rep(" ", math.max(0, 43 - #target)) .. " │"
+      )
     end
-    
+
     -- Show details as output
     if tool.details and #tool.details > 0 then
       for _, detail in ipairs(tool.details) do
@@ -1727,18 +1840,21 @@ local function render_tools_expanded()
         table.insert(lines, "│   " .. d .. string.rep(" ", math.max(0, 43 - #d)) .. " │")
       end
     end
-    
-    table.insert(lines, "╰──────────────────────────────────────────────╯")
-    
+
+    table.insert(
+      lines,
+      "╰──────────────────────────────────────────────╯"
+    )
+
     -- Add spacing between tools (except for last)
     if i < #M.tool_sections then
       table.insert(lines, "")
     end
   end
-  
+
   table.insert(lines, "")
   table.insert(lines, "                            [t to collapse]")
-  
+
   return lines
 end
 
@@ -1756,7 +1872,7 @@ end
 function M.toggle_tools()
   M.tools_expanded = not M.tools_expanded
   M.refresh()
-  
+
   local state = M.tools_expanded and "expanded" or "collapsed"
   vim.notify("Tools " .. state, vim.log.levels.INFO)
 end
@@ -1767,8 +1883,15 @@ function M.show_welcome()
   -- Skip if there's real conversation content (non-empty, non-welcome lines)
   local has_content = false
   for _, line in ipairs(M.output_lines) do
-    if line ~= "" and not line:match("^╭") and not line:match("^│") and not line:match("^╰")
-        and not line:match("^󰚩 Welcome") and not line:match("^Type your") and not line:match("^Press %?") then
+    if
+      line ~= ""
+      and not line:match("^╭")
+      and not line:match("^│")
+      and not line:match("^╰")
+      and not line:match("^󰚩 Welcome")
+      and not line:match("^Type your")
+      and not line:match("^Press %?")
+    then
       has_content = true
       break
     end
@@ -2042,7 +2165,7 @@ function M.close()
     M._refresh_timer = nil
     M._refresh_pending = false
   end
-  
+
   -- Sync state first (handles reload case)
   local existing_panel_buf = find_buffer_by_name("aide://chat")
   local existing_input_buf = find_buffer_by_name("aide://input")
@@ -2197,7 +2320,7 @@ end
 function M.set_thinking(thinking)
   local was_thinking = M.is_thinking
   M.is_thinking = thinking
-  
+
   if thinking and not was_thinking then
     M.activity = "thinking"
     start_spinner()
@@ -2210,7 +2333,7 @@ function M.set_thinking(thinking)
       M.activity = nil
     end
   end
-  
+
   M.update_winbar()
 end
 
@@ -2221,7 +2344,7 @@ function M.set_busy(busy, activity)
   local was_busy = M.is_busy
   M.is_busy = busy
   M.activity = activity or (busy and "working" or nil)
-  
+
   if busy and not was_busy then
     -- Starting a new task — record start time, clear any previous done indicator
     M._busy_start = uv.now()
@@ -2256,14 +2379,18 @@ function M.set_busy(busy, activity)
     if not M._done_timer then
       M._done_timer = uv.new_timer()
     end
-    M._done_timer:start(5000, 0, vim.schedule_wrap(function()
-      M.is_done = false
-      M.activity = nil
-      M.update_winbar()
-      M.update_input_winbar()
-    end))
+    M._done_timer:start(
+      5000,
+      0,
+      vim.schedule_wrap(function()
+        M.is_done = false
+        M.activity = nil
+        M.update_winbar()
+        M.update_input_winbar()
+      end)
+    )
   end
-  
+
   M.update_winbar()
   M.update_input_winbar()
 end
@@ -2312,7 +2439,7 @@ function M.collapse_thinking()
       table.insert(M.thinking_content, M.output_lines[i])
     end
   end
-  
+
   -- Remove thinking lines and replace with summary
   local new_output = {}
   for i, line in ipairs(M.output_lines) do
@@ -2327,7 +2454,7 @@ function M.collapse_thinking()
     end
     -- Skip lines between start and end
   end
-  
+
   M.output_lines = new_output
   M.thinking_start_line = nil
   M.thinking_end_line = nil
@@ -2341,20 +2468,21 @@ function M.render_thinking_section()
   if #M.thinking_content == 0 then
     return {}
   end
-  
+
   local lines = {}
   local line_count = #M.thinking_content
-  
+
   -- Format duration like Cursor: "Thought for 6s"
   local duration_str = ""
   if M.thinking_duration then
     if M.thinking_duration < 60 then
       duration_str = string.format(" for %.1fs", M.thinking_duration)
     else
-      duration_str = string.format(" for %dm%ds", math.floor(M.thinking_duration / 60), M.thinking_duration % 60)
+      duration_str =
+        string.format(" for %dm%ds", math.floor(M.thinking_duration / 60), M.thinking_duration % 60)
     end
   end
-  
+
   if M.thinking_expanded then
     -- Expanded view - clean inline display
     table.insert(lines, "")
@@ -2373,7 +2501,7 @@ function M.render_thinking_section()
     local expand_hint = line_count > 3 and "  ▶" or ""
     table.insert(lines, "💭 Thought" .. duration_str .. expand_hint)
   end
-  
+
   return lines
 end
 
@@ -2383,10 +2511,10 @@ function M.toggle_thinking()
     vim.notify("No thinking content to show", vim.log.levels.INFO)
     return
   end
-  
+
   M.thinking_expanded = not M.thinking_expanded
   M.refresh()
-  
+
   local state = M.thinking_expanded and "expanded" or "collapsed"
   vim.notify("Thinking " .. state, vim.log.levels.INFO)
 end
@@ -2453,13 +2581,13 @@ function M.send_prompt()
   if commands.is_command(prompt) then
     local context_mod = require("aide.context")
     local ctx = context_mod.get_context()
-    
+
     local expanded, mode, err = commands.expand(prompt, ctx)
     if err then
       vim.notify("Aide: " .. err, vim.log.levels.ERROR)
       return
     end
-    
+
     if expanded then
       -- Switch mode if command specifies one
       if mode then
@@ -2606,7 +2734,9 @@ function M.fetch_models(callback)
     on_exit = function(_, exit_code)
       vim.schedule(function()
         if exit_code ~= 0 then
-          if callback then callback({}) end
+          if callback then
+            callback({})
+          end
           return
         end
 
@@ -2617,7 +2747,9 @@ function M.fetch_models(callback)
         end
         M.update_winbar()
 
-        if callback then callback(models) end
+        if callback then
+          callback(models)
+        end
       end)
     end,
   })
@@ -2724,12 +2856,12 @@ end
 function M.open_plan_editor(plan_text, instruction)
   -- Create a new buffer
   local buf = vim.api.nvim_create_buf(true, false) -- listed, not scratch
-  
+
   -- Set buffer name
   local timestamp = os.date("%Y%m%d-%H%M%S")
   local name = "aide-plan-" .. timestamp .. ".md"
   pcall(vim.api.nvim_buf_set_name, buf, name)
-  
+
   -- Build content with header
   local lines = {
     "# Aide Plan",
@@ -2743,43 +2875,43 @@ function M.open_plan_editor(plan_text, instruction)
     "---",
     "",
   }
-  
+
   -- Add the plan content
   for line in plan_text:gmatch("[^\n]+") do
     table.insert(lines, line)
   end
-  
+
   -- Set buffer content
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  
+
   -- Set filetype for syntax highlighting
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].buftype = "" -- Make it a normal buffer (saveable)
   vim.bo[buf].modified = false
-  
+
   -- Open in a vertical split (use noautocmd to avoid triggering linters before setup)
   vim.cmd("noautocmd vsplit")
   local win = vim.api.nvim_get_current_win()
   vim.cmd("noautocmd buffer " .. buf)
-  
+
   -- Set window options
   vim.wo[win].wrap = true
   vim.wo[win].linebreak = true
   vim.wo[win].conceallevel = 2
-  
+
   -- Add keymaps for this buffer
   local opts = { buffer = buf, noremap = true, silent = true }
-  
+
   -- Execute plan with <leader>x
   vim.keymap.set("n", "<leader>x", function()
     M.execute_plan_from_buffer(buf, win)
   end, vim.tbl_extend("force", opts, { desc = "Execute this plan" }))
-  
+
   -- Also map gx for convenience
   vim.keymap.set("n", "gx", function()
     M.execute_plan_from_buffer(buf, win)
   end, vim.tbl_extend("force", opts, { desc = "Execute this plan" }))
-  
+
   -- Close with q (if not modified)
   vim.keymap.set("n", "q", function()
     if vim.bo[buf].modified then
@@ -2794,11 +2926,14 @@ function M.open_plan_editor(plan_text, instruction)
       vim.api.nvim_win_close(win, true)
     end
   end, opts)
-  
+
   -- Set winbar with instructions
   vim.wo[win].winbar = "%#DiagnosticHint#  Plan Editor %*%=%#Comment#<leader>x to execute%*"
-  
-  vim.notify("Aide: Plan opened in editor - edit and press <leader>x to execute", vim.log.levels.INFO)
+
+  vim.notify(
+    "Aide: Plan opened in editor - edit and press <leader>x to execute",
+    vim.log.levels.INFO
+  )
 end
 
 ---Execute plan from the plan editor buffer
@@ -2809,10 +2944,10 @@ function M.execute_plan_from_buffer(buf, win)
     vim.notify("Aide: Invalid plan buffer", vim.log.levels.ERROR)
     return
   end
-  
+
   -- Get buffer content (skip the header)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  
+
   -- Find where the actual plan starts (after ---)
   local plan_start = 1
   for i, line in ipairs(lines) do
@@ -2821,7 +2956,7 @@ function M.execute_plan_from_buffer(buf, win)
       break
     end
   end
-  
+
   -- Extract plan content
   local plan_lines = {}
   for i = plan_start, #lines do
@@ -2830,35 +2965,34 @@ function M.execute_plan_from_buffer(buf, win)
       table.insert(plan_lines, lines[i])
     end
   end
-  
+
   local plan_text = table.concat(plan_lines, "\n")
-  
+
   if plan_text == "" or plan_text:match("^%s*$") then
     vim.notify("Aide: Plan is empty", vim.log.levels.WARN)
     return
   end
-  
+
   -- Close the plan editor window
   if win and vim.api.nvim_win_is_valid(win) then
     vim.api.nvim_win_close(win, true)
   end
-  
+
   -- Switch to agent mode in aide
   M.current_mode = "agent"
   M.update_winbar()
-  
+
   -- Clear previous output
   M.clear()
-  
+
   -- Create execution prompt
   local prompt = "Execute the following plan exactly as specified:\n\n" .. plan_text
-  
+
   -- Run the plan
   local aide = require("aide")
   aide.run("agent", prompt)
-  
+
   vim.notify("Aide: Executing plan in Agent mode", vim.log.levels.INFO)
 end
 
 return M
-

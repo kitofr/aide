@@ -118,7 +118,7 @@ function M.run(mode, prompt)
   -- Include debug context if in debug mode
   if mode == "debug" then
     local debug_context = {}
-    
+
     -- Add diagnostics for current file
     if ctx.file_path then
       local buf = vim.fn.bufnr(ctx.file_path)
@@ -129,7 +129,10 @@ function M.run(mode, prompt)
           for i, diag in ipairs(diagnostics) do
             if i <= 10 then -- Limit to first 10
               local severity = ({ "ERROR", "WARN", "INFO", "HINT" })[diag.severity] or "?"
-              table.insert(debug_context, string.format("  Line %d [%s]: %s", diag.lnum + 1, severity, diag.message))
+              table.insert(
+                debug_context,
+                string.format("  Line %d [%s]: %s", diag.lnum + 1, severity, diag.message)
+              )
             end
           end
           if #diagnostics > 10 then
@@ -139,13 +142,13 @@ function M.run(mode, prompt)
         end
       end
     end
-    
+
     -- Add buffer info
     table.insert(debug_context, "File: " .. (ctx.file_path or "unnamed"))
     table.insert(debug_context, "Filetype: " .. (ctx.file_type or "none"))
     table.insert(debug_context, "Project: " .. ctx.project_root)
     table.insert(debug_context, "")
-    
+
     if #debug_context > 0 then
       prompt = "Debug Context:\n" .. table.concat(debug_context, "\n") .. "\n---\n\n" .. prompt
     end
@@ -180,7 +183,9 @@ function M.run(mode, prompt)
   -- Show user prompt in UI (compact, single line for short prompts)
   local cfg = config.get()
   local short_prompt = display_prompt:gsub("\n", " "):sub(1, 60)
-  if #display_prompt > 60 then short_prompt = short_prompt .. "..." end
+  if #display_prompt > 60 then
+    short_prompt = short_prompt .. "..."
+  end
   ui.append_line("› " .. short_prompt)
   ui.append_line("")
 
@@ -208,7 +213,8 @@ function M.run(mode, prompt)
 
   -- Start an undo session to group all changes from this task
   local undo = require("aide.undo")
-  local undo_session_id = undo.start_session(string.format("%s: %s", mode, original_prompt:sub(1, 50)))
+  local undo_session_id =
+    undo.start_session(string.format("%s: %s", mode, original_prompt:sub(1, 50)))
 
   -- Run the backend with session ID
   backend.run(request, {
@@ -251,19 +257,19 @@ function M.run(mode, prompt)
 
         local tool_name = chunk.tool_name or "tool"
         tool_count = tool_count + 1
-        
+
         -- Update activity to show tool usage
         ui.set_activity("using " .. tool_name)
 
         -- Add inline tool (starts in "running" state)
         local tool_id = ui.add_inline_tool(tool_name, chunk.tool_input)
-        
+
         -- Mark as completed immediately (we don't have async tool results yet)
         -- In the future, we could track tool IDs and complete them on tool_result
         vim.defer_fn(function()
           ui.complete_inline_tool(tool_id)
         end, 100)
-        
+
         last_tool = tool_name
       elseif chunk.type == "assistant_with_tools" then
         -- Handle assistant message that contains tool_use blocks
@@ -272,27 +278,27 @@ function M.run(mode, prompt)
           is_thinking = false
         end
         ui.set_thinking(false)
-        
+
         -- First append any text content
         if chunk.content and chunk.content ~= "" then
           ui.set_activity("generating")
           ui.append_text(chunk.content)
         end
-        
+
         -- Then process each tool call as inline tools
         if chunk.tool_calls then
           for _, tool in ipairs(chunk.tool_calls) do
             tool_count = tool_count + 1
             ui.set_activity("using " .. tool.name)
-            
+
             -- Add inline tool
             local tool_id = ui.add_inline_tool(tool.name, tool.input)
-            
+
             -- Mark as completed (we don't track async results yet)
             vim.defer_fn(function()
               ui.complete_inline_tool(tool_id)
             end, 100)
-            
+
             last_tool = tool.name
           end
         end

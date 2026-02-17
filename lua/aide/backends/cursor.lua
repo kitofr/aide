@@ -14,7 +14,8 @@ M.supports_resume = true
 function M.check()
   local result = vim.fn.executable("agent")
   if result == 0 then
-    return false, "CLI command 'agent' not found in PATH. Install Cursor and ensure 'agent' is available."
+    return false,
+      "CLI command 'agent' not found in PATH. Install Cursor and ensure 'agent' is available."
   end
   return true, nil
 end
@@ -134,14 +135,12 @@ function M.parse_line(line)
 
   local msg_type = data.type
   local cfg = require("aide.config")
-  
+
   -- Debug log when enabled
   if cfg.is_debug() then
     local keys = vim.tbl_keys(data)
     table.sort(keys)
-    cfg.debug("CLI: type=%s keys=[%s]", 
-      msg_type or "nil", 
-      table.concat(keys, ","))
+    cfg.debug("CLI: type=%s keys=[%s]", msg_type or "nil", table.concat(keys, ","))
   end
 
   -- Handle system/init messages - extract session_id
@@ -162,7 +161,7 @@ function M.parse_line(line)
   if msg_type == "assistant" then
     local content = ""
     local tool_calls = {}
-    
+
     if data.message and data.message.content then
       for _, block in ipairs(data.message.content) do
         if block.type == "text" and block.text then
@@ -177,16 +176,16 @@ function M.parse_line(line)
         end
       end
     end
-    
+
     -- If we have tool calls, return them as a batch
     if #tool_calls > 0 then
-      return { 
-        type = "assistant_with_tools", 
+      return {
+        type = "assistant_with_tools",
         content = content,
         tool_calls = tool_calls,
       }
     end
-    
+
     if content ~= "" then
       return { type = "text", content = content }
     end
@@ -226,7 +225,7 @@ function M.parse_line(line)
     local tool_name = "tool"
     local tool_input = nil
     local subtype = data.subtype -- "started" or "completed"
-    
+
     -- Extract from Cursor CLI tool_call structure
     if type(data.tool_call) == "table" then
       -- The tool name is the KEY in the tool_call object (e.g., "readToolCall", "grepToolCall")
@@ -235,56 +234,60 @@ function M.parse_line(line)
           -- Convert camelCase tool name to readable format
           -- readToolCall -> Read, grepToolCall -> Grep, etc.
           tool_name = key:gsub("ToolCall$", ""):gsub("^%l", string.upper)
-          
+
           -- Extract args
           if value.args then
             tool_input = value.args
           end
-          
+
           -- For completed calls, also check for result
           if value.result and type(value.result) == "table" then
             -- Could store result info if needed
           end
-          
+
           break
         end
       end
     end
-    
+
     -- Fallback to other formats
     if tool_name == "tool" then
       tool_name = data.name or data.tool_name or data["function"] or "tool"
     end
-    
+
     if cfg.is_debug() then
-      cfg.debug("Tool call parsed: name=%s, subtype=%s, has_input=%s", 
-        tool_name, subtype or "nil", tool_input and "yes" or "no")
+      cfg.debug(
+        "Tool call parsed: name=%s, subtype=%s, has_input=%s",
+        tool_name,
+        subtype or "nil",
+        tool_input and "yes" or "no"
+      )
     end
-    
+
     -- Only emit for "started" to avoid duplicates (completed has same info)
     if subtype == "completed" then
       return nil -- Skip completed, we already showed started
     end
-    
+
     return {
       type = "tool_call",
       tool_name = tool_name,
       tool_input = tool_input,
     }
   end
-  
+
   -- Handle tool_use format (Claude API format)
   if msg_type == "tool_use" or msg_type == "tool" then
     local tool_name = data.name or data.tool_name or "tool"
     local tool_input = data.input or data.arguments or data.params
-    
+
     return {
       type = "tool_call",
       tool_name = tool_name,
       tool_input = tool_input,
     }
   end
-  
+
   -- Handle tool_calls array (batch format)
   if data.tool_calls and type(data.tool_calls) == "table" and #data.tool_calls > 0 then
     local tools = {}
@@ -294,11 +297,13 @@ function M.parse_line(line)
       -- Parse JSON string arguments
       if type(input) == "string" then
         local ok, parsed = pcall(vim.json.decode, input)
-        if ok then input = parsed end
+        if ok then
+          input = parsed
+        end
       end
       table.insert(tools, { name = name, input = input })
     end
-    
+
     if #tools > 0 then
       return {
         type = "assistant_with_tools",
@@ -335,17 +340,21 @@ function M.parse_line(line)
   -- Fallback: Try to detect tool calls by looking for tool-related fields
   -- This catches cases where the type field uses an unexpected value
   local function find_tool_name(tbl, depth)
-    if depth > 3 then return nil, nil end
-    if type(tbl) ~= "table" then return nil, nil end
-    
+    if depth > 3 then
+      return nil, nil
+    end
+    if type(tbl) ~= "table" then
+      return nil, nil
+    end
+
     -- Direct fields that indicate a tool name
     local name = tbl.name or tbl.tool_name or tbl.function_name
     local input = tbl.input or tbl.arguments or tbl.parameters or tbl.params
-    
+
     if name and type(name) == "string" and name ~= "" then
       return name, input
     end
-    
+
     -- Check nested tables
     for key, val in pairs(tbl) do
       if type(val) == "table" then
@@ -355,10 +364,10 @@ function M.parse_line(line)
         end
       end
     end
-    
+
     return nil, nil
   end
-  
+
   -- If we have any data with a name field that looks like a tool, treat it as a tool call
   local tool_name, tool_input = find_tool_name(data, 0)
   if tool_name and tool_name ~= "tool" then

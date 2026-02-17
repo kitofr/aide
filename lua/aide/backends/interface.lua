@@ -59,7 +59,8 @@ end
 function M.check(name)
   local backend = M.backends[name]
   if not backend then
-    return false, string.format("Backend '%s' not found. Available: %s", name, table.concat(M.list(), ", "))
+    return false,
+      string.format("Backend '%s' not found. Available: %s", name, table.concat(M.list(), ", "))
   end
   return backend.check()
 end

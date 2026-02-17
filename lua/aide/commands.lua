@@ -121,7 +121,7 @@ end
 ---@return string? error
 function M.expand(input, context)
   local cmd_name, extra_text = M.parse(input)
-  
+
   if not cmd_name then
     return nil, nil, "Invalid command format"
   end
@@ -160,7 +160,7 @@ function M.expand(input, context)
   -- Build the prompt
   local prompt = cmd.prompt
   prompt = prompt:gsub("{selection}", selection)
-  
+
   -- Add any extra text from the user
   if extra_text and extra_text ~= "" then
     prompt = prompt .. "\n\nAdditional instructions: " .. extra_text
@@ -175,7 +175,7 @@ end
 function M.get_suggestions(input)
   local suggestions = {}
   input = input:lower()
-  
+
   for name, _ in pairs(M.commands) do
     -- Simple prefix match
     if name:sub(1, #input) == input then
@@ -185,7 +185,7 @@ function M.get_suggestions(input)
       table.insert(suggestions, "/" .. name)
     end
   end
-  
+
   table.sort(suggestions)
   return suggestions
 end
@@ -197,7 +197,7 @@ function M.get_help_text()
     "Available slash commands:",
     "",
   }
-  
+
   -- Sort commands alphabetically
   local names = {}
   for name, _ in pairs(M.commands) do
@@ -206,16 +206,16 @@ function M.get_help_text()
     end
   end
   table.sort(names)
-  
+
   for _, name in ipairs(names) do
     local cmd = M.commands[name]
     table.insert(lines, string.format("  /%s - %s (%s)", name, cmd.description, cmd.mode))
   end
-  
+
   table.insert(lines, "")
   table.insert(lines, "Usage: /command [additional instructions]")
   table.insert(lines, "Example: /fix make it more efficient")
-  
+
   return table.concat(lines, "\n")
 end
 
@@ -225,7 +225,7 @@ end
 function M.complete(prefix)
   local candidates = {}
   prefix = prefix:lower()
-  
+
   for name, cmd in pairs(M.commands) do
     if name:sub(1, #prefix) == prefix or prefix == "" then
       table.insert(candidates, {
@@ -235,11 +235,11 @@ function M.complete(prefix)
       })
     end
   end
-  
+
   table.sort(candidates, function(a, b)
     return a.word < b.word
   end)
-  
+
   return candidates
 end
 

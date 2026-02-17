@@ -227,12 +227,7 @@ function M.accept_suggestion()
   local original = vim.api.nvim_buf_get_lines(s.buf, s.start_line, s.end_line + 1, false)
   local file_path = vim.api.nvim_buf_get_name(s.buf)
 
-  undo.push(
-    file_path,
-    table.concat(original, "\n"),
-    s.suggestion,
-    "Inline suggestion"
-  )
+  undo.push(file_path, table.concat(original, "\n"), s.suggestion, "Inline suggestion")
 
   -- Apply the change
   vim.api.nvim_buf_set_lines(s.buf, s.start_line, s.end_line + 1, false, lines)
@@ -270,11 +265,8 @@ function M.add_diagnostic_hints()
       M.add_action(buf, diag.lnum, "Fix with AI", function()
         local actions = require("aide.actions")
         local line_text = vim.api.nvim_buf_get_lines(buf, diag.lnum, diag.lnum + 1, false)[1]
-        local prompt = string.format(
-          "Fix this error: %s\n\nCode:\n```\n%s\n```",
-          diag.message,
-          line_text
-        )
+        local prompt =
+          string.format("Fix this error: %s\n\nCode:\n```\n%s\n```", diag.message, line_text)
         local aide = require("aide")
         aide.run("agent", prompt)
       end)

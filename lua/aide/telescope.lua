@@ -252,12 +252,12 @@ function M.references(opts, prefix, target_buf, target_win)
           local selection = action_state.get_selected_entry()
           if selection then
             local ref = prefix .. selection.value
-            
+
             -- If we have a target buffer/window, insert there
             if target_win and vim.api.nvim_win_is_valid(target_win) then
               vim.api.nvim_set_current_win(target_win)
             end
-            
+
             if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
               -- Append to the buffer content
               local lines = vim.api.nvim_buf_get_lines(target_buf, 0, -1, false)
@@ -290,7 +290,7 @@ function M.pick_file_for_input(prefix)
   local ui = require("aide.ui")
   local input_buf = ui.input_buf
   local input_win = ui.input_win
-  
+
   M.references({}, prefix, input_buf, input_win)
 end
 
@@ -333,7 +333,8 @@ function M.history(opts)
   })
 
   local function make_display(entry)
-    local role_color = entry.role == "user" and "TelescopeResultsFunction" or "TelescopeResultsConstant"
+    local role_color = entry.role == "user" and "TelescopeResultsFunction"
+      or "TelescopeResultsConstant"
     local preview = entry.content:sub(1, 50):gsub("\n", " ")
     if #entry.content > 50 then
       preview = preview .. "..."

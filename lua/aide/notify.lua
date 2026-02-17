@@ -84,9 +84,12 @@ local function notify_macos(title, subtitle, message, sound)
         vim.schedule(function()
           local args = {
             "terminal-notifier",
-            "-title", title,
-            "-message", message,
-            "-sound", "default",
+            "-title",
+            title,
+            "-message",
+            message,
+            "-sound",
+            "default",
           }
           if subtitle and subtitle ~= "" then
             table.insert(args, "-subtitle")
@@ -380,4 +383,3 @@ function M.setup_focus_tracking()
 end
 
 return M
-

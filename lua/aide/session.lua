@@ -101,9 +101,13 @@ local function schedule_save()
   else
     M._save_timer = uv.new_timer()
   end
-  M._save_timer:start(M._save_debounce_ms, 0, vim.schedule_wrap(function()
-    M.flush()
-  end))
+  M._save_timer:start(
+    M._save_debounce_ms,
+    0,
+    vim.schedule_wrap(function()
+      M.flush()
+    end)
+  )
 end
 
 ---Flush all dirty conversations to disk immediately
@@ -213,4 +217,3 @@ function M.stats()
 end
 
 return M
-
