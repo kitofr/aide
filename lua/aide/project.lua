@@ -21,6 +21,7 @@ local CONFIG_FILES = {
   ".aide",
   "aide.json",
   ".aide.json",
+  ".agent",
   ".curvim",
   ".cursorrules", -- Cursor compatibility
 }

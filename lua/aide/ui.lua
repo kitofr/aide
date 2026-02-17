@@ -2043,6 +2043,84 @@ local function apply_window_padding(win)
   )
 end
 
+---@type number? Autocmd group for window-link cleanup
+M._win_link_group = nil
+
+---Set up autocmds so closing either aide window closes both
+---Called after both panel_win and input_win are created
+local function setup_window_link()
+  -- Clean up previous group if any
+  if M._win_link_group then
+    pcall(vim.api.nvim_del_augroup_by_id, M._win_link_group)
+  end
+  M._win_link_group = vim.api.nvim_create_augroup("AideWindowLink", { clear = true })
+
+  local closing = false
+
+  local function on_win_closed(closed_win)
+    -- Guard against recursive close
+    if closing then
+      return
+    end
+
+    -- Only react to our aide windows
+    local panel = M.panel_win
+    local input = M.input_win
+
+    if closed_win ~= panel and closed_win ~= input then
+      return
+    end
+
+    closing = true
+
+    -- Close the other window
+    local other = (closed_win == panel) and input or panel
+    if other and vim.api.nvim_win_is_valid(other) then
+      vim.api.nvim_win_close(other, true)
+    end
+
+    -- Clean up state
+    M.panel_win = nil
+    M.input_win = nil
+    stop_spinner()
+    M.is_thinking = false
+    M.is_busy = false
+    M.is_done = false
+    M.activity = nil
+    M._busy_start = nil
+    if M._done_timer then
+      M._done_timer:stop()
+      M._done_timer:close()
+      M._done_timer = nil
+    end
+    if M._refresh_timer then
+      M._refresh_timer:stop()
+      M._refresh_timer:close()
+      M._refresh_timer = nil
+      M._refresh_pending = false
+    end
+
+    -- Remove the autocmd group
+    pcall(vim.api.nvim_del_augroup_by_id, M._win_link_group)
+    M._win_link_group = nil
+
+    closing = false
+  end
+
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = M._win_link_group,
+    callback = function(ev)
+      local closed_win = tonumber(ev.match)
+      if closed_win then
+        -- Defer to avoid closing windows during WinClosed event
+        vim.schedule(function()
+          on_win_closed(closed_win)
+        end)
+      end
+    end,
+  })
+end
+
 ---Open as a split
 function M.open_split()
   local cfg = config.get()
@@ -2083,6 +2161,9 @@ function M.open_split()
   -- Focus input window and enter insert mode
   vim.api.nvim_set_current_win(M.input_win)
   vim.cmd("startinsert")
+
+  -- Auto-close both windows when either one is closed
+  setup_window_link()
 end
 
 ---Get the winbar content for the input window
@@ -2141,10 +2222,19 @@ function M.open_float()
 
   apply_window_padding(M.input_win)
   vim.cmd("startinsert")
+
+  -- Auto-close both windows when either one is closed
+  setup_window_link()
 end
 
 ---Close the chat panel
 function M.close()
+  -- Remove window-link autocmds first to prevent recursive close
+  if M._win_link_group then
+    pcall(vim.api.nvim_del_augroup_by_id, M._win_link_group)
+    M._win_link_group = nil
+  end
+
   -- Stop any running spinner
   stop_spinner()
   M.is_thinking = false
