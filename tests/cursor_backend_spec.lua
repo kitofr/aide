@@ -124,7 +124,8 @@ describe("aide.backends.cursor", function()
       end)
 
       it("returns error for error result", function()
-        local line = vim.json.encode({ type = "result", is_error = true, result = "Something broke" })
+        local line =
+          vim.json.encode({ type = "result", is_error = true, result = "Something broke" })
         local result = cursor.parse_line(line)
         assert.is_not_nil(result)
         assert.equals("error", result.type)

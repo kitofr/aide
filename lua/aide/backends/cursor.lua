@@ -240,11 +240,7 @@ function M.parse_line(line)
             tool_input = value.args
           end
 
-          -- For completed calls, also check for result
-          if value.result and type(value.result) == "table" then
-            -- Could store result info if needed
-          end
-
+          -- value.result is available for completed calls if needed in the future
           break
         end
       end
@@ -296,8 +292,8 @@ function M.parse_line(line)
       local input = tc.input or tc.arguments or (tc["function"] and tc["function"].arguments)
       -- Parse JSON string arguments
       if type(input) == "string" then
-        local ok, parsed = pcall(vim.json.decode, input)
-        if ok then
+        local parse_ok, parsed = pcall(vim.json.decode, input)
+        if parse_ok then
           input = parsed
         end
       end

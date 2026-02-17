@@ -130,7 +130,7 @@ end
 ---@param pattern string|string[]
 ---@return number, string[] Added count and errors
 function M.add_many(pattern)
-  local paths = {}
+  local paths
 
   if type(pattern) == "table" then
     paths = pattern
@@ -242,7 +242,7 @@ local function get_content(file)
     return file.content
   end
 
-  local content, err = read_file(file.path)
+  local content = read_file(file.path)
   if content then
     file.content = content
     file.lines = #vim.split(content, "\n")

@@ -445,7 +445,7 @@ function M.refresh()
   for _, line in ipairs(M.output_lines) do
     -- Skip 💭 prefixed lines when we have stored thinking content
     -- (they'll be shown in the dedicated thinking section instead)
-    if #M.thinking_content > 0 and line:match("^💭") then
+    if #M.thinking_content > 0 and line:match("^💭") then -- luacheck: ignore 542
       -- Skip - will be shown in render_thinking_section()
     else
       table.insert(lines, line)
@@ -2743,9 +2743,9 @@ function M.get_last_response()
     if line:match("^[🤔💡🔧] You:") then
       in_response = false
       response_lines = {}
-    elseif line:match("^───") or line:match("^💭") then
+    elseif line:match("^───") or line:match("^💭") then -- luacheck: ignore 542
       -- Skip separators and thinking
-    elseif line:match("^✓ Done") or line:match("^✗ Error") then
+    elseif line:match("^✓ Done") or line:match("^✗ Error") then -- luacheck: ignore 542
       -- Skip status lines
     elseif line ~= "" or in_response then
       in_response = true

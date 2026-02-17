@@ -16,12 +16,17 @@ test-file:
 # Lint with luacheck (if installed)
 lint:
 	@echo "Linting..."
-	luacheck lua/ --no-unused-args --no-max-line-length
+	luacheck lua/ --no-unused-args --no-max-line-length --globals vim
 
 # Format with stylua
 format:
 	@echo "Formatting..."
-	stylua lua/ tests/ --config-path stylua.toml
+	stylua lua/ tests/ plugin/ --config-path stylua.toml
+
+# Check formatting without modifying files
+format-check:
+	@echo "Checking formatting..."
+	stylua --check lua/ tests/ plugin/ --config-path stylua.toml
 
 # Clean generated files
 clean:

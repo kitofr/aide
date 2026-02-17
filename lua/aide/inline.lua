@@ -144,9 +144,6 @@ end
 
 ---Show quick actions menu for current line
 function M.show_actions_menu()
-  local buf = vim.api.nvim_get_current_buf()
-  local line = vim.api.nvim_win_get_cursor(0)[1] - 1
-
   -- Get selection if in visual mode
   local context = require("aide.context")
   local selection = context.get_visual_selection()
@@ -263,7 +260,6 @@ function M.add_diagnostic_hints()
   for _, diag in ipairs(diagnostics) do
     if diag.severity == vim.diagnostic.severity.ERROR then
       M.add_action(buf, diag.lnum, "Fix with AI", function()
-        local actions = require("aide.actions")
         local line_text = vim.api.nvim_buf_get_lines(buf, diag.lnum, diag.lnum + 1, false)[1]
         local prompt =
           string.format("Fix this error: %s\n\nCode:\n```\n%s\n```", diag.message, line_text)

@@ -225,7 +225,7 @@ function M.parse_reference(ref_str, project_root)
     -- Combine content from all matching files
     local contents = {}
     for _, file in ipairs(files) do
-      local content, err = read_file(file)
+      local content = read_file(file)
       if content then
         table.insert(contents, format_file_content(file, content, project_root))
       end

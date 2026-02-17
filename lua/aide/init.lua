@@ -204,7 +204,6 @@ function M.run(mode, prompt)
   -- Track state for streaming
   local is_thinking = false
   local has_response = false
-  local last_tool = nil
   local tool_count = 0
   local start_time = uv.now() -- Track task duration
 
@@ -213,8 +212,7 @@ function M.run(mode, prompt)
 
   -- Start an undo session to group all changes from this task
   local undo = require("aide.undo")
-  local undo_session_id =
-    undo.start_session(string.format("%s: %s", mode, original_prompt:sub(1, 50)))
+  undo.start_session(string.format("%s: %s", mode, original_prompt:sub(1, 50)))
 
   -- Run the backend with session ID
   backend.run(request, {
@@ -229,7 +227,6 @@ function M.run(mode, prompt)
           end
           is_thinking = false
           has_response = true
-          last_tool = nil
           tool_count = 0
           ui.set_thinking(false)
           ui.set_activity("generating")
@@ -269,8 +266,6 @@ function M.run(mode, prompt)
         vim.defer_fn(function()
           ui.complete_inline_tool(tool_id)
         end, 100)
-
-        last_tool = tool_name
       elseif chunk.type == "assistant_with_tools" then
         -- Handle assistant message that contains tool_use blocks
         if is_thinking then
@@ -298,11 +293,9 @@ function M.run(mode, prompt)
             vim.defer_fn(function()
               ui.complete_inline_tool(tool_id)
             end, 100)
-
-            last_tool = tool.name
           end
         end
-      elseif chunk.type == "tool_result" then
+      elseif chunk.type == "tool_result" then -- luacheck: ignore 542
         -- Skip showing tool results - too verbose
       elseif chunk.type == "file_edit" then
         if is_thinking then
@@ -321,7 +314,7 @@ function M.run(mode, prompt)
           session.set(ctx.project_root, chunk.session_id, cfg.backend)
           config.debug("Session captured: %s", chunk.session_id:sub(1, 8))
         end
-      elseif chunk.type == "done" then
+      elseif chunk.type == "done" then -- luacheck: ignore 542
         -- Ignore done marker, handled in on_complete
       end
     end,
@@ -499,8 +492,7 @@ function M.stop()
 
   -- Get the current session's changes
   local current_session = undo.get_current_session()
-  local count = 0
-  local files = {}
+  local count, files
 
   if current_session then
     count, files = undo.undo_session(current_session)

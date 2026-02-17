@@ -58,7 +58,7 @@ function M.load(project_root)
       file:close()
 
       if content and content ~= "" then
-        local config = nil
+        local config
 
         -- .cursorrules is plain text (instructions only)
         if filename == ".cursorrules" then
