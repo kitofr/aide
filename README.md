@@ -6,10 +6,7 @@
 ![Lua](https://img.shields.io/badge/Lua-2C2D72?style=flat-square&logo=lua)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
-<!-- 
-TODO: Add demo GIF here
-![Demo](assets/demo.gif) 
--->
+![aide.nvim demo](assets/demo.gif)
 
 ## Why Aide?
 
