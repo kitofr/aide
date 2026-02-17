@@ -52,67 +52,67 @@ Out of scope (for now):
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  User (commands, keymaps, Telescope)                             │
+│  User (commands, keymaps, Telescope)                            |
 └────────────────────────────┬────────────────────────────────────┘
                              │
 ┌────────────────────────────▼────────────────────────────────────┐
-│  init.lua (M.run, M.ask, M.plan, M.agent)                        │
-│  - Context gathering (context.lua)                                │
-│  - Project instructions (project.lua)                             │
-│  - References expansion (references.lua)                          │
-│  - MCP expansion (mcp.lua)                                        │
+│  init.lua (M.run, M.ask, M.plan, M.agent)                       │
+│  - Context gathering (context.lua)                              │
+│  - Project instructions (project.lua)                           │
+│  - References expansion (references.lua)                        │
+│  - MCP expansion (mcp.lua)                                      │
 └────────────────────────────┬────────────────────────────────────┘
                              │
 ┌────────────────────────────▼────────────────────────────────────┐
-│  backend.lua (orchestrator)                                       │
-│  - Spawns CLI process                                             │
-│  - Delegates to backend module (backends/cursor.lua)              │
-│  - Parses stream-json output → AideChunk                          │
+│  backend.lua (orchestrator)                                     │
+│  - Spawns CLI process                                           │
+│  - Delegates to backend module (backends/cursor.lua)            │
+│  - Parses stream-json output → AideChunk                        │
 └────────────────────────────┬────────────────────────────────────┘
                              │
 ┌────────────────────────────▼────────────────────────────────────┐
-│  UI (ui.lua) + Review (review.lua) + Undo (undo.lua)              │
-│  - Chat panel, streaming text, tool visibility                    │
-│  - Review UI for file edits (apply/reject)                        │
-│  - Undo sessions for revert                                      │
+│  UI (ui.lua) + Review (review.lua) + Undo (undo.lua)            │
+│  - Chat panel, streaming text, tool visibility                  │
+│  - Review UI for file edits (apply/reject)                      │
+│  - Undo sessions for revert                                     │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ### Module Layout
 
-| Module | Responsibility |
-|--------|----------------|
-| `init.lua` | Setup, `run()`, mode entry points, keymaps |
-| `config.lua` | User config with defaults |
-| `backend.lua` | Job spawning, chunk parsing, delegates to backend |
-| `backends/interface.lua` | Backend protocol, registration |
-| `backends/cursor.lua` | Cursor CLI command building and parsing |
-| `context.lua` | Gather file, selection, project root |
-| `project.lua` | Load `.aide`, `aide.json`, `.cursorrules` |
-| `references.lua` | Expand `@file` references in prompts |
-| `mcp.lua` | Expand `@mcp:` references |
-| `session.lua` | Session ID per project, history |
-| `ui.lua` | Chat panel, winbar, streaming, tool display |
-| `review.lua` | Diff review UI, apply/reject |
-| `undo.lua` | Undo sessions, revert by task |
-| `commands.lua` | Neovim commands (`:AideAsk`, etc.) |
-| `actions.lua` | Quick actions (explain, fix, refactor, etc.) |
-| `inline.lua` | Inline hints, virtual text |
-| `telescope.lua` | Telescope extension |
-| `notify.lua` | Desktop notifications |
-| `health.lua` | Health check |
-| `storage.lua` | Persistence helpers |
+| Module                   | Responsibility                                    |
+|--------------------------|---------------------------------------------------|
+| `init.lua`               | Setup, `run()`, mode entry points, keymaps        |
+| `config.lua`             | User config with defaults                         |
+| `backend.lua`            | Job spawning, chunk parsing, delegates to backend |
+| `backends/interface.lua` | Backend protocol, registration                    |
+| `backends/cursor.lua`    | Cursor CLI command building and parsing           |
+| `context.lua`            | Gather file, selection, project root              |
+| `project.lua`            | Load `.aide`, `aide.json`, `.cursorrules`         |
+| `references.lua`         | Expand `@file` references in prompts              |
+| `mcp.lua`                | Expand `@mcp:` references                         |
+| `session.lua`            | Session ID per project, history                   |
+| `ui.lua`                 | Chat panel, winbar, streaming, tool display       |
+| `review.lua`             | Diff review UI, apply/reject                      |
+| `undo.lua`               | Undo sessions, revert by task                     |
+| `commands.lua`           | Neovim commands (`:AideAsk`, etc.)                |
+| `actions.lua`            | Quick actions (explain, fix, refactor, etc.)      |
+| `inline.lua`             | Inline hints, virtual text                        |
+| `telescope.lua`          | Telescope extension                               |
+| `notify.lua`             | Desktop notifications                             |
+| `health.lua`             | Health check                                      |
+| `storage.lua`            | Persistence helpers                               |
 
 ## 4. Modes and Flow
 
 ### Modes
 
-| Mode | Icon | Behavior |
-|------|------|----------|
-| Ask | 󰘥 | Q&A only; no file edits |
-| Plan | 󰙅 | Planning; opens plan editor with output; no edits |
-| Agent | 󰚩 | Proposes edits; opens review UI; user applies/rejects |
-| Debug |  | Like Ask; auto-includes diagnostics, file path, project |
+| Mode  | Icon | Behavior                                                |
+|-------|------|---------------------------------------------------------|
+| Ask   | 󰘥    | Q&A only; no file edits                                 |
+| Plan  | 󰙅    | Planning; opens plan editor with output; no edits       |
+| Agent | 󰚩    | Proposes edits; opens review UI; user applies/rejects   |
+| Debug |      | Like Ask; auto-includes diagnostics, file path, project |
 
 ### Request Flow
 
