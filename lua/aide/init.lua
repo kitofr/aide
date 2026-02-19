@@ -8,6 +8,31 @@ local M = {}
 
 M._initialized = false
 
+---@class AideQueueItem
+---@field mode "ask"|"plan"|"agent"
+---@field prompt string
+
+---@type AideQueueItem[]
+M._queue = {}
+
+---Drain the next queued request, if any
+local function drain_queue()
+  if #M._queue == 0 then
+    return
+  end
+
+  local item = table.remove(M._queue, 1)
+
+  local ui = require("aide.ui")
+  if #M._queue > 0 then
+    ui.set_activity(string.format("queued (%d remaining)", #M._queue))
+  end
+
+  vim.schedule(function()
+    M.run(item.mode, item.prompt)
+  end)
+end
+
 ---Log a prompt and response to disk for debugging
 ---@param mode string The mode (ask, plan, agent)
 ---@param prompt string The full prompt sent to the AI
@@ -139,9 +164,13 @@ function M.run(mode, prompt)
     return
   end
 
-  -- Cancel any existing job
+  -- Queue if a job is already running
   if backend.is_running() then
-    backend.cancel()
+    table.insert(M._queue, { mode = mode, prompt = prompt })
+    local pos = #M._queue
+    ui.append_line(string.format("⏳ Queued (#%d): %s", pos, prompt:sub(1, 50)))
+    ui.set_activity(string.format("busy (queued %d)", pos))
+    return
   end
 
   -- Get context
@@ -450,6 +479,9 @@ function M.run(mode, prompt)
 
       -- End the undo session
       undo.end_session()
+
+      -- Drain the next queued request
+      drain_queue()
     end,
 
     ---@param error_msg string
@@ -482,6 +514,9 @@ function M.run(mode, prompt)
 
       -- End the undo session
       undo.end_session()
+
+      -- Drain the next queued request
+      drain_queue()
     end,
   }, session_id)
 end
@@ -548,18 +583,25 @@ function M.close()
   ui.close()
 end
 
----Cancel the current running request
+---Cancel the current running request and clear the queue
 function M.cancel()
   local backend = require("aide.backend")
   local ui = require("aide.ui")
   local undo = require("aide.undo")
+
+  local dropped = #M._queue
+  M._queue = {}
 
   backend.cancel()
   undo.end_session() -- End any active undo session
   ui.set_busy(false)
   ui.set_thinking(false)
   ui.append_line("")
-  ui.append_line("Cancelled.")
+  if dropped > 0 then
+    ui.append_line(string.format("Cancelled. (%d queued request(s) dropped)", dropped))
+  else
+    ui.append_line("Cancelled.")
+  end
 end
 
 ---Stop the current request AND revert all changes from this task
@@ -568,6 +610,9 @@ function M.stop()
   local backend = require("aide.backend")
   local ui = require("aide.ui")
   local undo = require("aide.undo")
+
+  -- Clear the queue — explicit stop means abort everything
+  M._queue = {}
 
   -- First cancel the running operation
   backend.cancel()
@@ -619,6 +664,23 @@ function M.revert()
   end
 
   return count
+end
+
+---Get the number of queued requests
+---@return number
+function M.queue_size()
+  return #M._queue
+end
+
+---Clear the queue without cancelling the current job
+function M.clear_queue()
+  local dropped = #M._queue
+  M._queue = {}
+  if dropped > 0 then
+    vim.notify(string.format("Aide: Cleared %d queued request(s)", dropped), vim.log.levels.INFO)
+  else
+    vim.notify("Aide: Queue is empty", vim.log.levels.INFO)
+  end
 end
 
 ---Clear conversation history for current project
