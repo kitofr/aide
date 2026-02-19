@@ -34,6 +34,14 @@ describe("aide.config", function()
     it("has correct default split position", function()
       assert.equals("right", config.defaults.ui.split_position)
     end)
+
+    it("has correct default input height", function()
+      assert.equals(3, config.defaults.ui.input_height)
+    end)
+
+    it("has prompt_log disabled by default", function()
+      assert.equals(false, config.defaults.prompt_log)
+    end)
   end)
 
   describe("setup", function()

@@ -8,6 +8,59 @@ local M = {}
 
 M._initialized = false
 
+---Log a prompt and response to disk for debugging
+---@param mode string The mode (ask, plan, agent)
+---@param prompt string The full prompt sent to the AI
+---@param response? string The AI response text
+---@param metadata? table Extra metadata (duration, model, etc.)
+local function log_prompt(mode, prompt, response, metadata)
+  local config = require("aide.config")
+  if not config.get().prompt_log and not config.is_debug() then
+    return
+  end
+
+  local log_dir = vim.fn.stdpath("cache") .. "/aide/prompts"
+  vim.fn.mkdir(log_dir, "p")
+
+  local timestamp = os.date("%Y%m%d-%H%M%S")
+  local filename = string.format("%s/%s-%s.md", log_dir, timestamp, mode)
+
+  local lines = {
+    "# Aide Prompt Log",
+    "",
+    "- **Mode:** " .. mode,
+    "- **Time:** " .. os.date("%Y-%m-%d %H:%M:%S"),
+  }
+
+  if metadata then
+    for k, v in pairs(metadata) do
+      table.insert(lines, "- **" .. k .. ":** " .. tostring(v))
+    end
+  end
+
+  table.insert(lines, "")
+  table.insert(lines, "## Prompt")
+  table.insert(lines, "")
+  table.insert(lines, "```")
+  table.insert(lines, prompt)
+  table.insert(lines, "```")
+
+  if response and response ~= "" then
+    table.insert(lines, "")
+    table.insert(lines, "## Response")
+    table.insert(lines, "")
+    table.insert(lines, response)
+  end
+
+  local content = table.concat(lines, "\n")
+  local fd = io.open(filename, "w")
+  if fd then
+    fd:write(content)
+    fd:close()
+    config.debug("Prompt logged to: %s", filename)
+  end
+end
+
 ---Setup aide with user configuration
 ---@param opts? table User configuration options
 function M.setup(opts)
@@ -100,13 +153,27 @@ function M.run(mode, prompt)
     prompt = file_expanded_prompt
   end
 
+  -- Expand @mentions (@diagnostics, @buffers, @quickfix, @git, @selection)
+  local mentions = require("aide.mentions")
+  local mention_cleaned, mention_blocks = mentions.expand(prompt, ctx)
+  if #mention_blocks > 0 then
+    prompt = table.concat(mention_blocks, "\n\n") .. "\n\n" .. mention_cleaned
+  end
+
   -- Save the user-facing prompt (before prepending hidden context)
-  local display_prompt = prompt
+  local display_prompt = mention_cleaned ~= "" and mention_cleaned or prompt
 
   -- Include multi-file context if files are added
   local mf_context = multifile.build_context()
   if mf_context ~= "" then
     prompt = mf_context .. "\n\n" .. prompt
+  end
+
+  -- Include repo map for project structure awareness (sent to AI only)
+  local repo_map = require("aide.repo_map")
+  local map_text = repo_map.get(ctx.project_root)
+  if map_text ~= "" then
+    prompt = map_text .. "\n\n---\n\n" .. prompt
   end
 
   -- Include project-level instructions if available (sent to AI only, not displayed)
@@ -209,6 +276,12 @@ function M.run(mode, prompt)
 
   -- Store original prompt for notification context (truncated)
   local original_prompt = prompt:sub(1, 100)
+
+  -- Log the prompt to disk if prompt_log or debug is enabled
+  log_prompt(mode, prompt, nil, {
+    model = config.get().model or "default",
+    project = ctx.project_root,
+  })
 
   -- Start an undo session to group all changes from this task
   local undo = require("aide.undo")
@@ -340,14 +413,25 @@ function M.run(mode, prompt)
       })
       ui.increment_message_count()
 
+      -- Calculate duration once for logging and notifications
+      local elapsed_secs = (uv.now() - start_time) / 1000
+
+      -- Log the response alongside the prompt
+      log_prompt(mode, original_prompt, text_content, {
+        model = config.get().model or "default",
+        project = ctx.project_root,
+        duration = string.format("%.1fs", elapsed_secs),
+        file_edits = #response.file_edits,
+        status = "complete",
+      })
+
       -- Send desktop notification if enabled
       if cfg.notifications.on_complete then
         local notify = require("aide.notify")
-        local duration = (uv.now() - start_time) / 1000 -- Convert to seconds
         notify.task_complete(mode, true, {
           project = vim.fn.fnamemodify(ctx.project_root, ":t"),
           prompt = original_prompt,
-          duration = duration,
+          duration = elapsed_secs,
           file_count = #response.file_edits,
         })
       end

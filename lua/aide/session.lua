@@ -199,6 +199,62 @@ function M.info(project_root)
   }
 end
 
+---Compact conversation history by replacing it with a summary entry
+---@param project_root string
+---@param summary string The compacted summary text
+---@return number original_count Number of entries that were compacted
+function M.compact(project_root, summary)
+  local history = M.get_history(project_root)
+  local original_count = #history
+
+  if original_count == 0 then
+    return 0
+  end
+
+  -- Replace history with a single compacted entry
+  M.conversations[project_root] = {
+    {
+      role = "assistant",
+      content = "[compacted] " .. summary,
+      timestamp = vim.fn.localtime(),
+      mode = "ask",
+    },
+  }
+
+  -- Mark dirty and persist
+  M._dirty[project_root] = true
+  M.flush()
+
+  return original_count
+end
+
+---Build a summary prompt from conversation history (for /compact)
+---@param project_root string
+---@return string prompt The prompt to send to the AI for summarisation
+function M.build_compact_prompt(project_root)
+  local history = M.get_history(project_root)
+
+  if #history == 0 then
+    return ""
+  end
+
+  local parts = { "Summarise the following conversation into a concise context summary." }
+  table.insert(parts, "Keep key decisions, file names, and outstanding tasks.")
+  table.insert(parts, "Omit redundant back-and-forth. Output only the summary.\n")
+
+  for _, entry in ipairs(history) do
+    local role = entry.role == "user" and "User" or "Assistant"
+    -- Truncate very long entries
+    local content = entry.content
+    if #content > 2000 then
+      content = content:sub(1, 2000) .. "...[truncated]"
+    end
+    table.insert(parts, role .. ": " .. content)
+  end
+
+  return table.concat(parts, "\n\n")
+end
+
 ---Get session statistics
 ---@return table
 function M.stats()

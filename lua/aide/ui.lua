@@ -823,13 +823,22 @@ local function aide_complete(findstart, base)
         end
       end
 
-      -- If no completions found, show hint
-      if #completions == 0 then
-        table.insert(completions, {
-          word = ref_prefix,
-          menu = "No open buffers found",
-          kind = "Hint",
-        })
+      -- Always offer a "Browse files…" picker entry at the end
+      table.insert(completions, {
+        word = ref_prefix .. "__browse__",
+        menu = "Browse project files…",
+        kind = "Pick",
+      })
+    end
+
+    -- @mentions completions (@diagnostics, @buffers, @quickfix, @git, @selection)
+    if base:match("^@") and not base:match("^@mcp") then
+      local ok_mentions, mentions = pcall(require, "aide.mentions")
+      if ok_mentions then
+        local mention_prefix = base:gsub("^@", "")
+        for _, item in ipairs(mentions.complete(mention_prefix)) do
+          table.insert(completions, item)
+        end
       end
     end
 
@@ -1093,6 +1102,42 @@ local function setup_input_keymaps(buf)
     local aide = require("aide")
     aide.cancel()
   end, opts)
+
+  -- File picker via completion: detect __browse__ sentinel inserted by omnifunc
+  vim.api.nvim_create_autocmd("CompleteDone", {
+    buffer = buf,
+    callback = function()
+      local completed = vim.v.completed_item
+      if not completed or not completed.word then
+        return
+      end
+      local word = completed.word
+      if not word:match("__browse__$") then
+        return
+      end
+
+      -- Extract the prefix character (@ or #)
+      local ref_prefix = word:sub(1, 1)
+
+      -- Remove the sentinel text from the buffer
+      vim.schedule(function()
+        local line = vim.api.nvim_get_current_line()
+        local cleaned = line:gsub(vim.pesc(word), "")
+        vim.api.nvim_set_current_line(cleaned)
+
+        -- Open file picker
+        local telescope_available = pcall(require, "telescope")
+        if telescope_available then
+          vim.cmd("stopinsert")
+          local telescope = require("aide.telescope")
+          telescope.pick_file_for_input(ref_prefix)
+        else
+          -- Fallback: vim.ui.select with project files
+          M.pick_file_fallback(ref_prefix)
+        end
+      end)
+    end,
+  })
 end
 
 ---Open the chat panel
@@ -2043,6 +2088,50 @@ local function apply_window_padding(win)
   )
 end
 
+---Lock an Aide window so Neovim won't reuse it for other buffers.
+---Sets winfixbuf (Neovim 0.10+) and winfixwidth for splits.
+---@param win number Window handle
+local function lock_aide_window(win)
+  vim.wo[win].winfixwidth = true
+  -- winfixbuf prevents :edit, :buffer, etc. from reusing this window (0.10+)
+  if vim.fn.has("nvim-0.10") == 1 then
+    vim.wo[win].winfixbuf = true
+  end
+end
+
+---Check whether a window belongs to the Aide panel
+---@param win number Window handle
+---@return boolean
+local function is_aide_window(win)
+  return win == M.panel_win or win == M.input_win
+end
+
+---Focus a non-Aide editor window, creating one if none exist.
+---Call this before opening buffers (vsplit, edit, etc.) so they
+---never land inside the Aide panel.
+local function focus_main_editor()
+  -- Already in a normal editor window — nothing to do
+  local cur = vim.api.nvim_get_current_win()
+  if not is_aide_window(cur) then
+    return
+  end
+
+  -- Walk all windows in the current tab and pick the first non-Aide one
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if not is_aide_window(win) and vim.api.nvim_win_is_valid(win) then
+      local win_cfg = vim.api.nvim_win_get_config(win)
+      -- Skip floating windows
+      if win_cfg.relative == "" then
+        vim.api.nvim_set_current_win(win)
+        return
+      end
+    end
+  end
+
+  -- No suitable window found — create one to the left of the Aide panel
+  vim.cmd("topleft vnew")
+end
+
 ---@type number? Autocmd group for window-link cleanup
 M._win_link_group = nil
 
@@ -2140,22 +2229,23 @@ function M.open_split()
   vim.wo[M.panel_win].wrap = true
   vim.wo[M.panel_win].linebreak = true
   vim.wo[M.panel_win].cursorline = false
-  vim.wo[M.panel_win].winfixwidth = true
   vim.wo[M.panel_win].winbar = ""
   vim.wo[M.panel_win].statusline = get_panel_statusline()
+  lock_aide_window(M.panel_win)
   apply_window_padding(M.panel_win)
 
   -- Create input window at bottom of panel
   vim.cmd("belowright split")
   M.input_win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(M.input_win, M.input_buf)
-  vim.api.nvim_win_set_height(M.input_win, 3)
+  vim.api.nvim_win_set_height(M.input_win, cfg.ui.input_height)
 
   vim.wo[M.input_win].number = false
   vim.wo[M.input_win].relativenumber = false
   vim.wo[M.input_win].signcolumn = "no"
   vim.wo[M.input_win].winfixheight = true
   vim.wo[M.input_win].winbar = M.get_input_winbar()
+  lock_aide_window(M.input_win)
   apply_window_padding(M.input_win)
 
   -- Focus input window and enter insert mode
@@ -2192,7 +2282,7 @@ function M.open_float()
   M.panel_win = vim.api.nvim_open_win(M.panel_buf, true, {
     relative = "editor",
     width = width,
-    height = height - 5,
+    height = height - cfg.ui.input_height - 2,
     col = col,
     row = row,
     style = "minimal",
@@ -2208,12 +2298,13 @@ function M.open_float()
   apply_window_padding(M.panel_win)
 
   -- Input window below panel
+  local input_h = cfg.ui.input_height
   M.input_win = vim.api.nvim_open_win(M.input_buf, true, {
     relative = "editor",
     width = width,
-    height = 3,
+    height = input_h,
     col = col,
-    row = row + height - 4,
+    row = row + height - input_h - 1,
     style = "minimal",
     border = cfg.ui.border,
     title = " " .. get_mode_icon(M.current_mode) .. MODE_LABELS[M.current_mode] .. " ",
@@ -2650,6 +2741,117 @@ function M.clear_input()
   vim.api.nvim_buf_set_lines(M.input_buf, 0, -1, false, { "" })
 end
 
+---Handle /continue command — resume an interrupted response
+---Grabs the tail of the last response and asks the AI to continue from there
+function M.handle_continue()
+  local last_response = M.get_last_response()
+
+  if last_response == "" then
+    vim.notify("Aide: No previous response to continue", vim.log.levels.WARN)
+    return
+  end
+
+  -- Take the last ~60 lines as context so the AI knows where it stopped
+  local lines = vim.split(last_response, "\n", { plain = true })
+  local tail_start = math.max(1, #lines - 60)
+  local tail = table.concat(vim.list_slice(lines, tail_start), "\n")
+
+  local continue_prompt = "Your previous response was interrupted and ended with:\n\n"
+    .. "```\n"
+    .. tail
+    .. "\n```\n\n"
+    .. "Continue exactly where you left off. Do not repeat what you already wrote — "
+    .. "pick up from the very next word/line after the cutoff above."
+
+  M.append_line("› /continue")
+  M.append_line("")
+
+  local aide = require("aide")
+  aide.run(M.current_mode, continue_prompt)
+end
+
+---Handle /compact command — compress conversation history
+function M.handle_compact()
+  local context_mod = require("aide.context")
+  local session = require("aide.session")
+  local project_root = context_mod.get_project_root()
+  local history = session.get_history(project_root)
+
+  if #history == 0 then
+    vim.notify("Aide: No conversation history to compact", vim.log.levels.WARN)
+    return
+  end
+
+  -- Build the summary prompt from history
+  local compact_prompt = session.build_compact_prompt(project_root)
+
+  M.append_line("⚡ Compacting " .. #history .. " messages...")
+  M.append_line("")
+
+  -- Run in ask mode — the response will be used as the compacted summary
+  local aide = require("aide")
+  local original_count = #history
+
+  -- Override on_complete temporarily by running via aide.run
+  -- After the AI responds, we'll compact the history with the summary
+  -- For simplicity, we run it as a normal ask and let the user see the summary
+  -- Then compact the history
+  aide.run("ask", compact_prompt)
+
+  -- After a short delay, compact the history
+  vim.defer_fn(function()
+    -- Get the last response as the summary
+    local summary = M.get_last_response()
+    if summary and summary ~= "" then
+      session.compact(project_root, summary)
+      M.set_message_count(1)
+      vim.notify(
+        string.format("Aide: Compacted %d messages into summary", original_count),
+        vim.log.levels.INFO
+      )
+    end
+  end, 2000) -- Wait for AI to respond
+end
+
+---Handle /commit command — generate git commit message from diff
+function M.handle_commit()
+  local aide = require("aide")
+
+  -- Try staged changes first, fall back to unstaged
+  local diff = vim.fn.system("git diff --staged")
+  local diff_type = "staged"
+
+  if diff == "" or diff:match("^%s*$") then
+    diff = vim.fn.system("git diff")
+    diff_type = "unstaged"
+  end
+
+  if diff == "" or diff:match("^%s*$") then
+    vim.notify("Aide: No git changes found (staged or unstaged)", vim.log.levels.WARN)
+    return
+  end
+
+  -- Truncate very long diffs
+  if #diff > 8000 then
+    diff = diff:sub(1, 8000) .. "\n...[truncated — " .. #diff .. " total chars]"
+  end
+
+  local prompt = "Generate a concise, conventional commit message for the following "
+    .. diff_type
+    .. " changes.\n"
+    .. "Use the format: <type>(<scope>): <description>\n"
+    .. "Where type is one of: feat, fix, refactor, docs, test, chore, style, perf.\n"
+    .. "Return ONLY the commit message, nothing else.\n\n"
+    .. "```diff\n"
+    .. diff
+    .. "\n```"
+
+  M.append_line("⚡ Generating commit message from " .. diff_type .. " changes...")
+  M.append_line("")
+
+  aide.run("ask", prompt)
+end
+
 ---Send the current input as a prompt
 function M.send_prompt()
   local prompt = M.get_input()
@@ -2669,6 +2871,40 @@ function M.send_prompt()
 
   -- Check for slash commands
   if commands.is_command(prompt) then
+    local cmd_name = commands.parse(prompt)
+
+    -- /compact — compress conversation history
+    if cmd_name == "compact" then
+      M.handle_compact()
+      return
+    end
+
+    -- /commit — generate git commit message
+    if cmd_name == "commit" then
+      M.handle_commit()
+      return
+    end
+
+    -- /continue — resume an interrupted response
+    if cmd_name == "continue" then
+      M.handle_continue()
+      return
+    end
+
+    -- /context — show what context the AI will receive
+    if cmd_name == "context" then
+      M.handle_context()
+      return
+    end
+
+    -- /clear — clear conversation and start fresh
+    if cmd_name == "clear" then
+      aide.clear_history()
+      M.clear()
+      M.show_welcome()
+      return
+    end
+
     local context_mod = require("aide.context")
     local ctx = context_mod.get_context()
 
@@ -2722,6 +2958,9 @@ function M.export_to_buffer(filename)
 
   -- Set filetype for syntax highlighting
   vim.bo[buf].filetype = "markdown"
+
+  -- Focus the main editor so the split opens to the left of Aide
+  focus_main_editor()
 
   -- Open in a new split
   vim.cmd("vsplit")
@@ -2878,6 +3117,50 @@ function M.set_model(model_id)
 end
 
 ---Show model picker (fetches models asynchronously, then shows picker)
+---Fallback file picker using vim.ui.select (when Telescope is not available)
+---Lists project files and inserts the selected path into the input buffer
+---@param prefix string The reference prefix (@ or #)
+function M.pick_file_fallback(prefix)
+  local context = require("aide.context")
+  local root = context.get_project_root()
+
+  -- Collect files using git ls-files (fast, respects .gitignore)
+  local files = vim.fn.systemlist({ "git", "-C", root, "ls-files" })
+  if vim.v.shell_error ~= 0 or #files == 0 then
+    -- Fallback to open buffers
+    files = {}
+    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buflisted then
+        local name = vim.api.nvim_buf_get_name(bufnr)
+        if name and name ~= "" and not name:match("aide://") then
+          table.insert(files, vim.fn.fnamemodify(name, ":~:."))
+        end
+      end
+    end
+  end
+
+  if #files == 0 then
+    vim.notify("Aide: No project files found", vim.log.levels.WARN)
+    return
+  end
+
+  vim.ui.select(files, { prompt = "Select file to reference:" }, function(choice)
+    if not choice then
+      return
+    end
+    -- Insert the reference into the input buffer
+    if M.input_buf and vim.api.nvim_buf_is_valid(M.input_buf) then
+      local line = vim.api.nvim_buf_get_lines(M.input_buf, 0, 1, false)[1] or ""
+      vim.api.nvim_buf_set_lines(M.input_buf, 0, 1, false, { line .. prefix .. choice .. " " })
+      -- Focus input and move cursor to end
+      if M.input_win and vim.api.nvim_win_is_valid(M.input_win) then
+        vim.api.nvim_set_current_win(M.input_win)
+        vim.cmd("startinsert!")
+      end
+    end
+  end)
+end
+
 function M.pick_model()
   vim.notify("Aide: Fetching models...", vim.log.levels.INFO)
 
@@ -2978,6 +3261,9 @@ function M.open_plan_editor(plan_text, instruction)
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].buftype = "" -- Make it a normal buffer (saveable)
   vim.bo[buf].modified = false
+
+  -- Focus the main editor so the split opens to the left of Aide
+  focus_main_editor()
 
   -- Open in a vertical split (use noautocmd to avoid triggering linters before setup)
   vim.cmd("noautocmd vsplit")

@@ -75,6 +75,41 @@ M.commands = {
     mode = "agent",
     requires_selection = true,
   },
+  compact = {
+    name = "compact",
+    description = "Compress conversation history to save tokens",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  commit = {
+    name = "commit",
+    description = "Generate a git commit message from staged/unstaged changes",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  continue = {
+    name = "continue",
+    description = "Continue an interrupted response",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  context = {
+    name = "context",
+    description = "Show what context the AI will receive",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  clear = {
+    name = "clear",
+    description = "Clear conversation and start fresh",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
   help = {
     name = "help",
     description = "Show available commands",

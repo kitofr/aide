@@ -6,6 +6,7 @@
 ---@field notifications AideNotificationsConfig
 ---@field model? string
 ---@field debug boolean Enable debug logging
+---@field prompt_log boolean Log prompts and responses to disk (cache dir)
 
 ---@class AideCliConfig
 ---@field command string
@@ -22,6 +23,7 @@
 ---@field float_width number
 ---@field float_height number
 ---@field border string
+---@field input_height number Height of the input window (in lines)
 ---@field icons AideIcons
 
 ---@class AideIcons
@@ -70,6 +72,7 @@ M.defaults = {
     float_width = 0.4,
     float_height = 0.8,
     border = "rounded",
+    input_height = 3, -- height of the prompt input window (lines)
     icons = {
       ask = "󰘥 ",
       plan = "󰙅 ",
@@ -98,6 +101,7 @@ M.defaults = {
     on_error = true, -- notify on errors
   },
   model = nil, -- use CLI default
+  prompt_log = false, -- log prompts and responses to stdpath("cache")/aide/prompts/
 }
 
 ---@type AideConfig
