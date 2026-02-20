@@ -18,7 +18,7 @@ Neovim plugin that brings Cursor Agent-style AI workflows into the editor. Backe
 - **Project config**: `.aide`, `aide.json`, `.cursorrules` — instructions, context_files, model
 - **File references**: `@file` expansion in prompts
 - **MCP integration**: `@mcp:` references, `:AideMCP`, `:AideResources`
-- **Slash commands**: `/explain`, `/fix`, `/test`, `/refactor`, `/docs`, `/optimize`, `/review`, `/simplify`, `/types`, `/compact`, `/commit`, `/continue`, `/context`, `/clear`, `/help`
+- **Slash commands**: `/explain`, `/fix`, `/test`, `/refactor`, `/docs`, `/optimize`, `/review`, `/simplify`, `/types`, `/compact`, `/commit`, `/continue`, `/context`, `/clear`, `/help`, `/init-agents`, `/agents-context`, `/loop`, `/loop-stop`
 - **Quick actions**: `:AideFix`, `:AideAction` with built-in actions
 - **Session continuity**: Persists across Neovim restarts
 - **Telescope**: Sessions, actions, history, references pickers
@@ -45,11 +45,56 @@ Neovim plugin that brings Cursor Agent-style AI workflows into the editor. Backe
 - [x] **File picker for @ references** — "Browse project files…" entry in the omnifunc completion menu. On selection, opens Telescope (if available) or falls back to `vim.ui.select` with `git ls-files`. Inserts the chosen path into the input buffer.
 - [x] **Repo map** (`lua/aide/repo_map.lua`) — Treesitter-based extraction of top-level definitions (functions, classes, structs) from project files. Supports Lua, Python, JavaScript/TypeScript, Go, Rust, Ruby. Cached per project root with 2-minute TTL. Truncated to 3000 chars max. Automatically prepended to prompts. 8 tests.
 
+### Sprint — 2026-02-05 (current)
+
+- [x] **Input height default raised to 5** — more room to write longer prompts without scrolling
+- [x] **Command queue** (`init.lua`) — `M.run()` now queues requests when the agent is busy instead of cancelling the running job. Queue drains automatically after each task completes or errors. `cancel()` and `stop()` clear the queue and report how many items were dropped. `M.queue_size()` and `M.clear_queue()` exposed as public API.
+- [x] **Toggle / close bug fixed** (`ui.lua`) — `WinClosed` autocmd now removes itself synchronously before deferring cleanup, preventing re-entrant closes. `toggle()` now uses `is_open()` which syncs window state from buffer names and checks both windows. Orphaned input windows are cleaned up before opening fresh.
+- [x] **Notification UX overhaul** (`notify.lua`, `config.lua`):
+  - Project name moved into title ("Aide Complete — myproject") — visible at a glance
+  - Added `min_duration = 10` config — only notify for tasks that took > 10s (the ones you walked away from)
+  - Simplified message: leads with the prompt text, file count on a new line — no more dense bullet-separated wall of text
+  - Error notifications now also respect `min_duration` and `on_error`
+  - Removed dead code: `review_ready()`, `error()`, `timeout()` (zero call sites)
+
 ### New slash commands (2026-02-05)
 
 - [x] **`/continue`** — resumes an interrupted AI response; sends last ~60 lines as context with instruction to pick up where it left off
 - [x] **`/context`** — shows what context the AI will receive (repo map, mentions, project instructions)
 - [x] **`/clear`** — clears conversation history and shows welcome screen (equivalent to `:AideClear`)
+
+### Phase 7 — `.agents/` directory automation (completed 2026-02-05)
+
+- [x] **`lua/aide/agents.lua`** (new module) — scaffold, session log, persistent context:
+  - `agents.init(root)` — auto-detects language/framework/test-command; creates `.agents/skills/<lang>/SKILL.md`, `WORKFLOW.md`, `TESTING.md`, `PREREQUISITES.md`, `.agents/context/00-project.md`; idempotent by default, `force=true` to overwrite; appends `.agents/sessions/` to `.gitignore`
+  - `agents.get_context(root)` — reads all `.agents/context/*.md` files in sorted order, returns combined text
+  - `agents.log_session(ctx)` — appends a structured entry to `.agents/sessions/YYYY-MM-DD.md` after each run
+  - `agents.describe_context(root)` — returns human-readable summary of loaded context files
+- [x] **Persistent context injected into prompts** (`init.lua`) — `.agents/context/*.md` prepended to every prompt, before project instructions; silently skipped if directory doesn't exist
+- [x] **Session logging** (`init.lua`) — `agents.log_session()` called in both `on_complete` and `on_error` callbacks
+- [x] **`:AideInitAgents`** command (`plugin/aide.lua`) — scaffolds `.agents/` for current project; use `!` to overwrite; opens SKILL.md after creation
+- [x] **`/init-agents`** slash command — same as `:AideInitAgents` from within the chat panel, with output shown in chat
+- [x] **`/agents-context`** slash command — shows which context files are loaded and their word counts
+- [x] **21 tests** in `tests/agents_spec.lua` — covers scaffold idempotency, force-overwrite, gitignore deduplication, context loading/ordering/filtering, session log creation/appending, error paths
+
+### Phase 8 — Wiggum loop (completed 2026-02-05)
+
+- [x] **`lua/aide/loop.lua`** (new module) — sequential task-list runner:
+  - `loop.parse_tasks(lines)` — parses GFM `- [ ]` / `- [x]` checkbox items; strips spec-kit markers (`T001`, `[P]`, `[US1]`)
+  - `loop.pending_tasks(tasks)` — filters to unchecked items
+  - `loop.resolve_source(file_arg?)` — source priority: explicit path → open aide-plan buffer → `PRD.md`/`TASKS.md` in project root
+  - `loop.start(file?)` — validates source, enforces `loop.max_tasks` cap, begins sequential execution
+  - `loop.on_task_done(success)` — callback wired into `init.lua` `on_complete`/`on_error`; ticks the checkbox in-place (buffer or file), advances to next task, calls `_finish` when done
+  - `loop.stop()` — graceful abort after current task
+  - `loop.is_running()`, `loop.pending_count()` — public state queries
+- [x] **Loop status in statusline** (`ui.lua`) — `set_loop_state(current, total, task)` / `clear_loop_state()` show spinner + task progress in the panel statusline, taking priority over the generic busy indicator
+- [x] **`loop.mode` / `loop.stop_on_error` / `loop.confirm_each` / `loop.max_tasks`** config options (`config.lua`) under `loop = {…}`
+- [x] **`:AideLoop [file]`** command (`plugin/aide.lua`) — starts a loop; `<TAB>` completes file paths
+- [x] **`:AideLoopStop`** command — graceful abort
+- [x] **`/loop [file]`** slash command — starts loop from chat input
+- [x] **`/loop-stop`** slash command — stops running loop from chat
+- [x] **Hook in `init.lua`** — `on_complete` / `on_error` now call `loop.on_task_done()` when a loop is active, bypassing the normal command queue drain
+- [x] **20 tests** in `tests/loop_spec.lua` — task parsing, marker stripping, done/pending filtering, state management, source resolution, error paths
 
 ### TODO
 
@@ -57,6 +102,8 @@ Neovim plugin that brings Cursor Agent-style AI workflows into the editor. Backe
 - [ ] Phase 4: Token awareness and context budget
 - [ ] Phase 5: Inline conflict markers
 - [ ] Phase 6: Zen mode
+- [x] Phase 7: `.agents/` directory automation (scaffold, session logs, persistent context)
+- [x] Phase 8: Wiggum loop — `:AideLoop`, `/loop`, loop status in statusline
 - [ ] Additional backends (Claude Code, Aider, etc.)
 - [ ] Improve tool result visibility (optional expanded view)
 - [ ] Session export/import
@@ -131,6 +178,8 @@ Next up: **Phase 3** (Direct API providers — OpenAI, Claude, Ollama) or **Phas
 ---
 
 ## Key Implementation Decisions
+
+7. **External tooling policy:** If a feature genuinely needs a native binary, it will be written in **Rust** as an optional companion. No Python, no Node, no shell scripts as runtime dependencies. Aide must work out of the box with just Neovim + the AI CLI.
 
 1. **Backend abstraction**: `backends/interface.lua` defines protocol; backends self-register. Cursor is the primary implementation.
 2. **Chunk-based streaming**: Backend parses CLI output into `AideChunk`; init.lua handles UI updates and review/undo.

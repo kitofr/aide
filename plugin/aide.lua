@@ -450,6 +450,42 @@ end, {
   end,
 })
 
+-- :AideInitAgents - Scaffold .agents/ directory for current project
+vim.api.nvim_create_user_command("AideInitAgents", function(opts)
+  local agents = require("aide.agents")
+  local context = require("aide.context")
+  local root = context.get_project_root()
+  local force = opts.bang
+
+  local ok, created = agents.init(root, { force = force })
+  if ok then
+    if #created > 0 then
+      local rel = vim.tbl_map(function(p)
+        return vim.fn.fnamemodify(p, ":~:.")
+      end, created)
+      vim.notify(
+        "Aide: Created " .. #created .. " file(s):\n  " .. table.concat(rel, "\n  "),
+        vim.log.levels.INFO
+      )
+      -- Open the main skill file for editing
+      local skill_file = created[1]
+      if vim.fn.filereadable(skill_file) == 1 then
+        vim.cmd("edit " .. vim.fn.fnameescape(skill_file))
+      end
+    else
+      vim.notify(
+        "Aide: .agents/ already exists. Use :AideInitAgents! to overwrite.",
+        vim.log.levels.INFO
+      )
+    end
+  else
+    vim.notify("Aide: Failed to initialize .agents/ directory", vim.log.levels.ERROR)
+  end
+end, {
+  bang = true,
+  desc = "Initialize .agents/ scaffold for current project (use ! to overwrite)",
+})
+
 -- :AideMCP - List MCP servers
 vim.api.nvim_create_user_command("AideMCP", function(opts)
   local mcp = require("aide.mcp")
@@ -499,6 +535,35 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
     end
   end,
   desc = "Cancel running Aide requests and flush undo stack on exit",
+})
+
+-- :AideLoop [file] - Run a Wiggum loop on a Markdown task list
+-- Without argument: auto-detects aide-plan buffer or PRD.md / TASKS.md.
+-- With argument: runs tasks from the given Markdown file.
+-- :AideLoopStop - Abort the loop after the current task.
+vim.api.nvim_create_user_command("AideLoop", function(opts)
+  local loop = require("aide.loop")
+  local file_arg = opts.args ~= "" and opts.args or nil
+
+  local ok, err = loop.start(file_arg)
+  if not ok then
+    vim.notify("Aide Loop: " .. (err or "unknown error"), vim.log.levels.ERROR)
+  end
+end, {
+  nargs = "?",
+  complete = "file",
+  desc = "Start a Wiggum loop on a Markdown task list",
+})
+
+vim.api.nvim_create_user_command("AideLoopStop", function()
+  local loop = require("aide.loop")
+  if not loop.is_running() then
+    vim.notify("Aide Loop: no loop is running", vim.log.levels.WARN)
+    return
+  end
+  loop.stop()
+end, {
+  desc = "Stop the active Wiggum loop after the current task",
 })
 
 -- Setup filetype for aide buffers

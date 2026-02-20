@@ -269,6 +269,172 @@ require("aide").setup({
 
 ---
 
+## Phase 7: `.agents/` directory automation (1–2 days)
+
+Aide currently reads `.agents/` skills passively — agents are expected to create and maintain that structure manually. This phase automates the lifecycle.
+
+### 7.1 Initialize `.agents/` scaffold
+
+**Problem:** New projects have no `.agents/` directory. Users have to manually copy skills from other projects or know the convention.
+
+**Change:** Add `:AideInitAgents` command (and a `/init-agents` slash command) that scaffolds the standard directory structure for the current project:
+
+```
+.agents/
+  skills/
+    <detected-language>/
+      SKILL.md       ← language/framework description
+      WORKFLOW.md    ← standard workflow steps
+      TESTING.md     ← test commands for this project
+      PREREQUISITES.md
+  sessions/          ← agent session logs (gitignored)
+  context/           ← persistent context files the agent reads each session
+```
+
+Auto-detection logic (same as `project.lua`):
+- Language: inferred from `*.lua`, `*.ts`, `*.py`, etc.
+- Framework: inferred from `package.json`, `Cargo.toml`, `go.mod`, etc.
+- Test command: probe `Makefile`, `package.json scripts.test`, `pytest`, etc.
+
+**Files:**
+- `lua/aide/agents.lua` (new) — scaffold, read, validate `.agents/` directory
+- `plugin/aide.lua` — add `:AideInitAgents` command
+- `lua/aide/commands.lua` — add `/init-agents` slash command
+
+**Tests:** `tests/agents_spec.lua` — test scaffold creation, auto-detection, idempotency.
+
+---
+
+### 7.2 Session log management
+
+**Problem:** There's no record of what each agent session did, making it hard to audit or resume work.
+
+**Change:** After every `M.run()` completes, append a structured session log entry to `.agents/sessions/YYYY-MM-DD.md`:
+
+```markdown
+## 2026-02-05 14:32 — Agent · 45s
+**Prompt:** refactor auth module to use middleware
+**Files changed:** src/auth.ts, src/middleware.ts
+**Status:** complete
+---
+```
+
+**Files:**
+- `lua/aide/agents.lua` — `M.log_session(ctx)` appends to session log
+- `lua/aide/init.lua` — call `agents.log_session()` in `on_complete`
+
+---
+
+### 7.3 Persistent context files
+
+**Problem:** Users repeat the same context in every prompt ("we use TypeScript strict mode", "never modify legacy/").
+
+**Change:** Aide reads `.agents/context/*.md` files and prepends their content to every prompt (alongside project instructions). These are user-managed "always-on" context files.
+
+**Files:**
+- `lua/aide/agents.lua` — `M.get_context(project_root)` reads and concatenates `context/` files
+- `lua/aide/init.lua` — inject agents context into prompt pipeline
+- `lua/aide/commands.lua` — `/agents-context` shows what's currently loaded
+
+---
+
+## Phase 8: Wiggum loop integration (2–3 days)
+
+The [Ralph Wiggum pattern](https://github.com/michaelshimeles/ralphy) is an external agentic loop: run an AI CLI on a task, observe output, feed result back, repeat until done. This phase brings that loop natively into Neovim via Aide.
+
+**Design principle:** fully self-contained. No external tools, CLIs, or Python dependencies required. The task list is plain Markdown with GFM checkboxes — the same format Aide's own plan mode already produces. The loop parser is forgiving enough to handle prefixed formats (e.g. `- [ ] T001 [P] Description`) by stripping metadata and using the description text, but generates and expects nothing beyond standard checkboxes.
+
+> **Standing decision — external tooling:** If a feature genuinely requires a native binary (e.g. fast tokenizer, parallel runner, file watcher), it will be written in **Rust** and shipped as an optional companion binary. No Python, no Node, no shell script dependencies.
+
+### 8.1 Task list driver (`:AideLoop`)
+
+**Problem:** Users working through a PRD or task list must manually send each task to the agent, wait, then send the next. There's no automation.
+
+**Change:** Add `:AideLoop [file]` command that reads a Markdown task list. Supports two sources:
+
+**External file** (same format as `ralphy --prd`):
+```markdown
+## Tasks
+- [ ] Add auth middleware
+- [ ] Write unit tests for auth
+- [x] Already done task (skipped)
+```
+
+**Current aide plan buffer** — if `:AideLoop` is called with no argument and an `aide-plan-*.md` buffer is open, it uses that buffer directly. This is the natural execution path: `/review` generates a plan → user edits it → `:AideLoop` executes it task by task.
+
+Aide works through unchecked tasks sequentially:
+1. Sends the task description to the agent in the configured mode
+2. Waits for completion (via the existing command queue)
+3. Checks the task off in the source buffer/file (`[ ]` → `[x]`)
+4. Moves to the next task
+5. Stops if the user presses `<C-c>` or `:AideStop`
+
+A `/loop` slash command also starts the loop on the current plan buffer from within the chat panel — the most ergonomic path: write prompt → get plan → `/loop` to execute it.
+
+**Files:**
+- `lua/aide/loop.lua` (new) — task list parsing, sequential execution, progress tracking, plan buffer detection
+- `plugin/aide.lua` — add `:AideLoop [file]` command
+- `lua/aide/ui.lua` — show loop progress in statusline (`task 2/5`)
+- `lua/aide/commands.lua` — add `/loop` slash command
+
+**Tests:** `tests/loop_spec.lua` — test task parsing, completion marking, skip-done logic, plan buffer detection.
+
+---
+
+### 8.2 Loop status in UI
+
+**Problem:** When a loop is running, users can't tell which task is active or how many remain.
+
+**Change:** Extend the panel statusline to show loop state when active:
+
+```
+ Agent  ⟳ task 3/7: Add auth middleware
+```
+
+`M.set_loop_state(current, total, task_name)` updates the statusline; `M.clear_loop_state()` resets it.
+
+**Files:**
+- `lua/aide/ui.lua` — `M.loop_state` field, updated in `get_panel_statusline()`
+- `lua/aide/loop.lua` — call `ui.set_loop_state()` before each task
+
+---
+
+### 8.3 Loop configuration
+
+**Change:** Add `loop` section to config:
+
+```lua
+require("aide").setup({
+  loop = {
+    mode = "agent",          -- default mode for loop tasks
+    stop_on_error = true,    -- halt loop if a task errors
+    confirm_each = false,    -- ask user before each task (safe mode)
+    max_tasks = 50,          -- safety cap
+  },
+})
+```
+
+**Files:**
+- `lua/aide/config.lua` — add `AideLoopConfig` class and `loop` defaults
+- `lua/aide/loop.lua` — read config in loop execution
+
+---
+
+### 8.4 `/loop` slash command
+
+**Change:** `/loop` starts the loop from within the chat panel using the **current aide plan buffer** if one is open, otherwise falls back to `PRD.md` / `TASKS.md` in the project root. Passing an explicit path (`/loop path/to/tasks.md`) overrides both.
+
+This makes the full workflow a single chain:
+```
+/review → plan opens in editor → inspect/edit → /loop → agent executes each task
+```
+
+**Files:**
+- `lua/aide/commands.lua` — add `loop` slash command
+- `lua/aide/ui.lua` — handle `/loop` in `send_prompt()`, detect open plan buffer
+
+---
+
 ## Execution order & dependencies
 
 ```
@@ -283,6 +449,10 @@ Phase 4 (tokens)      ─── can start after Phase 3.1 (needs provider awaren
 Phase 5 (inline diff) ─── independent, can start anytime
      │
 Phase 6 (zen mode)    ─── independent, can start anytime
+     │
+Phase 7 (.agents/)    ─── independent, can start anytime (small effort, high value)
+     │
+Phase 8 (Wiggum loop) ─── depends on Phase 7.1 (task list format) + command queue
 ```
 
 ## Validation criteria (per the WORKFLOW)

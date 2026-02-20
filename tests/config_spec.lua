@@ -36,7 +36,7 @@ describe("aide.config", function()
     end)
 
     it("has correct default input height", function()
-      assert.equals(3, config.defaults.ui.input_height)
+      assert.equals(5, config.defaults.ui.input_height)
     end)
 
     it("has prompt_log disabled by default", function()

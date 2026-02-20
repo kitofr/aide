@@ -117,6 +117,34 @@ M.commands = {
     mode = "ask",
     requires_selection = false,
   },
+  ["init-agents"] = {
+    name = "init-agents",
+    description = "Scaffold .agents/ directory for this project",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  ["agents-context"] = {
+    name = "agents-context",
+    description = "Show what .agents/context/ files are loaded",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
+  ["loop"] = {
+    name = "loop",
+    description = "Start a Wiggum loop on the current plan buffer or a file (/loop [file])",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "agent",
+    requires_selection = false,
+  },
+  ["loop-stop"] = {
+    name = "loop-stop",
+    description = "Stop the active Wiggum loop after the current task",
+    prompt = "", -- Special handling in ui.send_prompt
+    mode = "ask",
+    requires_selection = false,
+  },
 }
 
 ---Pattern to match slash commands at the start of input

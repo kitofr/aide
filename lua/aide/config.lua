@@ -4,6 +4,7 @@
 ---@field ui AideUiConfig
 ---@field keymaps AideKeymapsConfig
 ---@field notifications AideNotificationsConfig
+---@field loop AideLoopConfig
 ---@field model? string
 ---@field debug boolean Enable debug logging
 ---@field prompt_log boolean Log prompts and responses to disk (cache dir)
@@ -50,6 +51,13 @@
 ---@field sound boolean Play sound with notifications (macOS)
 ---@field on_complete boolean Notify when task completes
 ---@field on_error boolean Notify on errors
+---@field min_duration number Minimum task duration (seconds) before sending a notification
+
+---@class AideLoopConfig
+---@field mode "ask"|"plan"|"agent" Default mode for loop tasks
+---@field stop_on_error boolean Halt the loop if a task errors
+---@field confirm_each boolean Ask user to confirm before each task
+---@field max_tasks number Safety cap on number of tasks per loop run
 
 local M = {}
 
@@ -72,7 +80,7 @@ M.defaults = {
     float_width = 0.4,
     float_height = 0.8,
     border = "rounded",
-    input_height = 3, -- height of the prompt input window (lines)
+    input_height = 5, -- height of the prompt input window (lines)
     icons = {
       ask = "󰘥 ",
       plan = "󰙅 ",
@@ -99,6 +107,13 @@ M.defaults = {
     sound = true, -- play sound with notifications (macOS)
     on_complete = true, -- notify when task completes
     on_error = true, -- notify on errors
+    min_duration = 10, -- only notify for tasks that took longer than this (seconds)
+  },
+  loop = {
+    mode = "agent", -- default mode for Wiggum loop tasks
+    stop_on_error = true, -- halt loop if a task errors
+    confirm_each = false, -- ask before each task (safe mode)
+    max_tasks = 50, -- safety cap
   },
   model = nil, -- use CLI default
   prompt_log = false, -- log prompts and responses to stdpath("cache")/aide/prompts/

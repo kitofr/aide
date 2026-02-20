@@ -216,147 +216,59 @@ end
 function M.task_complete(mode, success, ctx)
   local config = require("aide.config").get()
 
-  -- Check if notifications are enabled
   if not config.notifications or not config.notifications.enabled then
     return
   end
 
   ctx = ctx or {}
+  local duration = ctx.duration or 0
 
-  -- Build title with status
-  local status_icon = success and "✓" or "✗"
-  local title = string.format("Aide %s", success and "Complete" or "Failed")
+  -- Skip notifications for short tasks — the user is likely still looking
+  local min_dur = (config.notifications.min_duration or 10)
+  if duration < min_dur then
+    return
+  end
 
-  -- Build subtitle with project context
+  -- Also skip error notifications if disabled
+  if not success and not config.notifications.on_error then
+    return
+  end
+
+  -- Title: what happened + which project
   local project = ctx.project or get_project_name()
-  local mode_name = mode:sub(1, 1):upper() .. mode:sub(2)
-  local subtitle = string.format("%s • %s mode", project, mode_name)
+  local title = string.format("Aide %s — %s", success and "Complete" or "Failed", project)
 
-  -- Build message with details
+  -- Subtitle: mode + duration
+  local mode_name = mode:sub(1, 1):upper() .. mode:sub(2)
+  local duration_str
+  if duration < 60 then
+    duration_str = string.format("%.0fs", duration)
+  else
+    duration_str = string.format("%dm %ds", math.floor(duration / 60), math.floor(duration) % 60)
+  end
+  local subtitle = string.format("%s · %s", mode_name, duration_str)
+
+  -- Message: the prompt the user asked (most important context)
   local message_parts = {}
 
-  -- Add status
-  table.insert(message_parts, status_icon .. " Task " .. (success and "completed" or "failed"))
-
-  -- Add duration if available
-  if ctx.duration and ctx.duration > 0 then
-    local duration_str
-    if ctx.duration < 60 then
-      duration_str = string.format("%.1fs", ctx.duration)
-    else
-      duration_str = string.format("%dm %ds", math.floor(ctx.duration / 60), ctx.duration % 60)
-    end
-    table.insert(message_parts, "⏱ " .. duration_str)
-  end
-
-  -- Add file count for agent mode
-  if ctx.file_count and ctx.file_count > 0 then
-    table.insert(message_parts, string.format("📄 %d file(s) changed", ctx.file_count))
-  end
-
-  -- Add truncated prompt for context
   if ctx.prompt and ctx.prompt ~= "" then
-    local short_prompt = ctx.prompt:sub(1, 40)
-    if #ctx.prompt > 40 then
-      short_prompt = short_prompt .. "..."
+    local short_prompt = ctx.prompt:sub(1, 60):gsub("\n", " ")
+    if #ctx.prompt > 60 then
+      short_prompt = short_prompt .. "…"
     end
-    -- Remove newlines
-    short_prompt = short_prompt:gsub("\n", " ")
-    table.insert(message_parts, '"' .. short_prompt .. '"')
+    table.insert(message_parts, short_prompt)
   end
 
-  local message = table.concat(message_parts, " • ")
-
-  -- Determine action based on mode and success
-  local action = nil
-  if success then
-    if mode == "agent" and ctx.file_count and ctx.file_count > 0 then
-      action = "Review changes with a/x keys"
-    elseif mode == "plan" then
-      action = "Press <leader>x to execute plan"
-    end
-  else
-    action = "Check Neovim for error details"
+  if ctx.file_count and ctx.file_count > 0 then
+    table.insert(message_parts, string.format("%d file(s) changed", ctx.file_count))
   end
+
+  local message = #message_parts > 0 and table.concat(message_parts, "\n") or "Done"
 
   M.send(title, message, {
     sound = config.notifications.sound,
     urgency = success and "normal" or "critical",
     subtitle = subtitle,
-    action = action,
-  })
-end
-
----Notify about file changes ready for review
----@param file_count number Number of files with changes
----@param ctx? TaskContext Additional context
-function M.review_ready(file_count, ctx)
-  local config = require("aide.config").get()
-
-  if not config.notifications or not config.notifications.enabled then
-    return
-  end
-
-  ctx = ctx or {}
-  local project = ctx.project or get_project_name()
-
-  local title = "Aide: Review Ready"
-  local subtitle = project
-  local message = string.format("📋 %d file(s) ready for review", file_count)
-
-  M.send(title, message, {
-    sound = config.notifications.sound,
-    subtitle = subtitle,
-    action = "Use a to apply, x to reject",
-  })
-end
-
----Notify about an error
----@param error_msg string The error message
----@param ctx? TaskContext Additional context
-function M.error(error_msg, ctx)
-  local config = require("aide.config").get()
-
-  if not config.notifications or not config.notifications.on_error then
-    return
-  end
-
-  ctx = ctx or {}
-  local project = ctx.project or get_project_name()
-
-  -- Truncate long error messages
-  local short_error = error_msg:sub(1, 80)
-  if #error_msg > 80 then
-    short_error = short_error .. "..."
-  end
-
-  M.send("Aide: Error", short_error, {
-    sound = config.notifications.sound,
-    urgency = "critical",
-    subtitle = project,
-    action = "Check Neovim for details",
-  })
-end
-
----Notify about task timeout (useful for long-running tasks)
----@param mode string The mode that timed out
----@param ctx? TaskContext Additional context
-function M.timeout(mode, ctx)
-  local config = require("aide.config").get()
-
-  if not config.notifications or not config.notifications.enabled then
-    return
-  end
-
-  ctx = ctx or {}
-  local project = ctx.project or get_project_name()
-  local mode_name = mode:sub(1, 1):upper() .. mode:sub(2)
-
-  M.send("Aide: Task Timeout", string.format("%s mode task timed out", mode_name), {
-    sound = config.notifications.sound,
-    urgency = "critical",
-    subtitle = project,
-    action = "Use :AideContinue to resume",
   })
 end
 

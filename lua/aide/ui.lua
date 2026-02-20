@@ -65,6 +65,14 @@ M._busy_start = nil
 ---@type table? Current context info for display
 M.current_context = nil
 
+---@class AideLoopStateDisplay
+---@field current number Current task number (1-based among pending)
+---@field total number Total pending task count
+---@field task string Short task description
+
+---@type AideLoopStateDisplay? Active loop state for statusline display
+M.loop_state = nil
+
 ---@type number Current conversation message count
 M.message_count = 0
 
@@ -1220,8 +1228,20 @@ local function get_panel_statusline()
   local label = MODE_LABELS[M.current_mode] or M.current_mode
   table.insert(left, "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*")
 
+  -- Left: loop progress (takes priority over generic busy indicator)
+  if M.loop_state then
+    local ls = M.loop_state
+    local short = ls.task:sub(1, 30) .. (ls.task:len() > 30 and "…" or "")
+    local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
+    table.insert(
+      left,
+      "%#DiagnosticInfo# "
+        .. spinner
+        .. string.format(" task %d/%d: %s ", ls.current, ls.total, short)
+        .. "%*"
+    )
   -- Left: status indicator (done / busy / thinking)
-  if M.is_done and not M.is_busy then
+  elseif M.is_done and not M.is_busy then
     local activity = M.activity or "done"
     table.insert(left, "%#DiagnosticOk# ✓ " .. activity .. " %*")
   elseif M.is_busy or M.is_thinking then
@@ -2144,68 +2164,53 @@ local function setup_window_link()
   end
   M._win_link_group = vim.api.nvim_create_augroup("AideWindowLink", { clear = true })
 
-  local closing = false
-
-  local function on_win_closed(closed_win)
-    -- Guard against recursive close
-    if closing then
-      return
-    end
-
-    -- Only react to our aide windows
-    local panel = M.panel_win
-    local input = M.input_win
-
-    if closed_win ~= panel and closed_win ~= input then
-      return
-    end
-
-    closing = true
-
-    -- Close the other window
-    local other = (closed_win == panel) and input or panel
-    if other and vim.api.nvim_win_is_valid(other) then
-      vim.api.nvim_win_close(other, true)
-    end
-
-    -- Clean up state
-    M.panel_win = nil
-    M.input_win = nil
-    stop_spinner()
-    M.is_thinking = false
-    M.is_busy = false
-    M.is_done = false
-    M.activity = nil
-    M._busy_start = nil
-    if M._done_timer then
-      M._done_timer:stop()
-      M._done_timer:close()
-      M._done_timer = nil
-    end
-    if M._refresh_timer then
-      M._refresh_timer:stop()
-      M._refresh_timer:close()
-      M._refresh_timer = nil
-      M._refresh_pending = false
-    end
-
-    -- Remove the autocmd group
-    pcall(vim.api.nvim_del_augroup_by_id, M._win_link_group)
-    M._win_link_group = nil
-
-    closing = false
-  end
-
   vim.api.nvim_create_autocmd("WinClosed", {
     group = M._win_link_group,
     callback = function(ev)
       local closed_win = tonumber(ev.match)
-      if closed_win then
-        -- Defer to avoid closing windows during WinClosed event
-        vim.schedule(function()
-          on_win_closed(closed_win)
-        end)
+      if not closed_win then
+        return
       end
+
+      -- Only react to our aide windows
+      local panel = M.panel_win
+      local input = M.input_win
+      if closed_win ~= panel and closed_win ~= input then
+        return
+      end
+
+      -- Remove the autocmd group immediately (synchronously) so no
+      -- further WinClosed events from our cleanup can re-enter
+      pcall(vim.api.nvim_del_augroup_by_id, M._win_link_group)
+      M._win_link_group = nil
+
+      -- Defer the actual window-close + state cleanup
+      vim.schedule(function()
+        local other = (closed_win == panel) and input or panel
+        if other and vim.api.nvim_win_is_valid(other) then
+          vim.api.nvim_win_close(other, true)
+        end
+
+        M.panel_win = nil
+        M.input_win = nil
+        stop_spinner()
+        M.is_thinking = false
+        M.is_busy = false
+        M.is_done = false
+        M.activity = nil
+        M._busy_start = nil
+        if M._done_timer then
+          M._done_timer:stop()
+          M._done_timer:close()
+          M._done_timer = nil
+        end
+        if M._refresh_timer then
+          M._refresh_timer:stop()
+          M._refresh_timer:close()
+          M._refresh_timer = nil
+          M._refresh_pending = false
+        end
+      end)
     end,
   })
 end
@@ -2376,9 +2381,17 @@ end
 ---Toggle the chat panel
 ---@param mode? "ask"|"plan"|"agent"
 function M.toggle(mode)
-  if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) then
+  if M.is_open() then
     M.close()
   else
+    -- Clean up any orphaned input window before opening fresh
+    local orphan_input = find_buffer_by_name("aide://input")
+    if orphan_input then
+      local orphan_win = find_window_for_buffer(orphan_input)
+      if orphan_win and vim.api.nvim_win_is_valid(orphan_win) then
+        pcall(vim.api.nvim_win_close, orphan_win, true)
+      end
+    end
     M.open(mode)
   end
 end
@@ -2393,7 +2406,15 @@ function M.is_open()
     M.panel_win = find_window_for_buffer(existing_panel_buf)
   end
 
-  return M.panel_win ~= nil and vim.api.nvim_win_is_valid(M.panel_win)
+  local existing_input_buf = find_buffer_by_name("aide://input")
+  if existing_input_buf then
+    M.input_buf = existing_input_buf
+    M.input_win = find_window_for_buffer(existing_input_buf)
+  end
+
+  local panel_open = M.panel_win ~= nil and vim.api.nvim_win_is_valid(M.panel_win)
+  local input_open = M.input_win ~= nil and vim.api.nvim_win_is_valid(M.input_win)
+  return panel_open or input_open
 end
 
 ---Cycle through modes
@@ -2574,6 +2595,21 @@ function M.set_busy(busy, activity)
 
   M.update_winbar()
   M.update_input_winbar()
+end
+
+---Set the Wiggum loop progress indicator in the statusline
+---@param current number Current task index (among pending)
+---@param total number Total pending tasks
+---@param task_text string Short description of the active task
+function M.set_loop_state(current, total, task_text)
+  M.loop_state = { current = current, total = total, task = task_text }
+  M.update_winbar()
+end
+
+---Clear the Wiggum loop progress indicator
+function M.clear_loop_state()
+  M.loop_state = nil
+  M.update_winbar()
 end
 
 ---Update activity description
@@ -2852,6 +2888,74 @@ function M.handle_commit()
   aide.run("ask", prompt)
 end
 
+---Handle /init-agents — scaffold .agents/ directory for the current project
+function M.handle_init_agents()
+  local agents = require("aide.agents")
+  local context = require("aide.context")
+  local root = context.get_project_root()
+
+  M.append_line("› /init-agents")
+  M.append_line("")
+
+  local ok, created = agents.init(root, { force = false })
+  if ok then
+    if #created > 0 then
+      M.append_line(string.format("Created %d file(s) in .agents/:", #created))
+      for _, path in ipairs(created) do
+        M.append_line("  • " .. vim.fn.fnamemodify(path, ":~:."))
+      end
+      M.append_line("")
+      M.append_line("Edit .agents/context/00-project.md to add persistent context.")
+      M.append_line("Edit .agents/skills/ to describe your project conventions.")
+    else
+      M.append_line(".agents/ already exists. Use :AideInitAgents! to overwrite existing files.")
+    end
+  else
+    M.append_line("Failed to initialize .agents/ directory.")
+  end
+end
+
+---Handle /agents-context — show what .agents/context/ files are loaded
+function M.handle_agents_context()
+  local agents = require("aide.agents")
+  local context = require("aide.context")
+  local root = context.get_project_root()
+
+  M.append_line("› /agents-context")
+  M.append_line("")
+  M.append_line(agents.describe_context(root))
+  M.append_line("")
+end
+
+---Handle the /loop [file] slash command
+---@param file_arg? string Optional file path
+function M.handle_loop(file_arg)
+  local loop = require("aide.loop")
+  local file = (file_arg and file_arg ~= "") and vim.trim(file_arg) or nil
+
+  M.append_line("› /loop" .. (file and (" " .. file) or ""))
+  M.append_line("")
+
+  local ok, err = loop.start(file)
+  if not ok then
+    M.append_line("✗ " .. (err or "unknown error"))
+    M.append_line("")
+  end
+end
+
+---Handle the /loop-stop slash command
+function M.handle_loop_stop()
+  local loop = require("aide.loop")
+  M.append_line("› /loop-stop")
+  M.append_line("")
+  if not loop.is_running() then
+    M.append_line("No loop is currently running.")
+  else
+    loop.stop()
+  end
+  M.append_line("")
+end
+
 ---Send the current input as a prompt
 function M.send_prompt()
   local prompt = M.get_input()
@@ -2871,7 +2975,7 @@ function M.send_prompt()
 
   -- Check for slash commands
   if commands.is_command(prompt) then
-    local cmd_name = commands.parse(prompt)
+    local cmd_name, cmd_args = commands.parse(prompt)
 
     -- /compact — compress conversation history
     if cmd_name == "compact" then
@@ -2902,6 +3006,30 @@ function M.send_prompt()
       aide.clear_history()
       M.clear()
       M.show_welcome()
+      return
+    end
+
+    -- /init-agents — scaffold .agents/ directory
+    if cmd_name == "init-agents" then
+      M.handle_init_agents()
+      return
+    end
+
+    -- /agents-context — show loaded .agents/context/ files
+    if cmd_name == "agents-context" then
+      M.handle_agents_context()
+      return
+    end
+
+    -- /loop [file] — start Wiggum loop
+    if cmd_name == "loop" then
+      M.handle_loop(cmd_args)
+      return
+    end
+
+    -- /loop-stop — stop running loop
+    if cmd_name == "loop-stop" then
+      M.handle_loop_stop()
       return
     end
 

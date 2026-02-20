@@ -211,6 +211,13 @@ function M.run(mode, prompt)
     prompt = "Project Instructions:\n" .. project_instructions .. "\n\n---\n\n" .. prompt
   end
 
+  -- Include .agents/context/*.md persistent context files (sent to AI only)
+  local agents = require("aide.agents")
+  local agents_context = agents.get_context(ctx.project_root)
+  if agents_context ~= "" then
+    prompt = agents_context .. "\n\n---\n\n" .. prompt
+  end
+
   -- Include debug context if in debug mode
   if mode == "debug" then
     local debug_context = {}
@@ -480,8 +487,27 @@ function M.run(mode, prompt)
       -- End the undo session
       undo.end_session()
 
-      -- Drain the next queued request
-      drain_queue()
+      -- Log to .agents/sessions/ if directory exists
+      agents.log_session({
+        mode = mode,
+        prompt = original_prompt,
+        project_root = ctx.project_root,
+        duration = elapsed_secs,
+        file_count = #response.file_edits,
+        files_changed = vim.tbl_map(function(e)
+          return vim.fn.fnamemodify(e.path or "", ":~:.")
+        end, response.file_edits),
+        success = true,
+      })
+
+      -- Notify the Wiggum loop that this task finished successfully
+      local loop = require("aide.loop")
+      if loop.is_running() then
+        loop.on_task_done(true)
+      else
+        -- Drain the normal command queue only when not in a loop
+        drain_queue()
+      end
     end,
 
     ---@param error_msg string
@@ -515,8 +541,22 @@ function M.run(mode, prompt)
       -- End the undo session
       undo.end_session()
 
-      -- Drain the next queued request
-      drain_queue()
+      -- Log failed session to .agents/sessions/
+      agents.log_session({
+        mode = mode,
+        prompt = original_prompt,
+        project_root = ctx.project_root,
+        duration = (uv.now() - start_time) / 1000,
+        success = false,
+      })
+
+      -- Notify the Wiggum loop that this task failed
+      local loop = require("aide.loop")
+      if loop.is_running() then
+        loop.on_task_done(false)
+      else
+        drain_queue()
+      end
     end,
   }, session_id)
 end
