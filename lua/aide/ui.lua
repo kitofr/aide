@@ -2196,14 +2196,18 @@ local function focus_main_editor()
       local win_cfg = vim.api.nvim_win_get_config(win)
       -- Skip floating windows
       if win_cfg.relative == "" then
-        vim.api.nvim_set_current_win(win)
+        -- Use noautocmd so switching focus doesn't fire BufEnter on the
+        -- editor buffer, which can trigger markdownlint on whatever is there
+        noautocmd(function()
+          vim.api.nvim_set_current_win(win)
+        end)
         return
       end
     end
   end
 
   -- No suitable window found — create one to the left of the Aide panel
-  vim.cmd("topleft vnew")
+  vim.cmd("noautocmd topleft vnew")
 end
 
 ---@type number? Autocmd group for window-link cleanup
@@ -2485,7 +2489,11 @@ function M.open_zen(mode)
   if #M.output_lines == 0 then
     M.show_welcome()
   else
-    M.scroll_to_bottom()
+    M.refresh()
+    if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) then
+      local line_count = vim.api.nvim_buf_line_count(M.panel_buf)
+      pcall(vim.api.nvim_win_set_cursor, M.panel_win, { line_count, 0 })
+    end
   end
 
   vim.api.nvim_set_current_win(M.input_win)
@@ -3284,12 +3292,21 @@ function M.export_to_buffer(filename)
   -- Set buffer content
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.output_lines)
 
-  -- Set filename if provided, otherwise use a temp name
-  local name = filename or ("aide-plan-" .. os.date("%Y%m%d-%H%M%S") .. ".md")
+  -- Set filename if provided, otherwise use an absolute path in the project root
+  local name
+  if filename then
+    name = filename
+  else
+    local ok, ctx = pcall(require, "aide.context")
+    local root = ok and ctx.get_project_root() or vim.fn.getcwd()
+    name = root .. "/aide-plan-" .. os.date("%Y%m%d-%H%M%S") .. ".md"
+  end
   pcall(vim.api.nvim_buf_set_name, buf, name)
 
   -- Set filetype for syntax highlighting
   vim.bo[buf].filetype = "markdown"
+  vim.b[buf].markdownlint_disable = true
+  vim.b[buf].disable_markdownlint = true
 
   -- Focus the main editor so the split opens to the left of Aide
   focus_main_editor()
@@ -3559,12 +3576,20 @@ end
 ---@param plan_text string The plan content
 ---@param instruction? string Optional instruction to prepend
 function M.open_plan_editor(plan_text, instruction)
+  -- Suppress BufEnter/FileType events for the entire setup sequence.
+  -- focus_main_editor() switches windows which fires BufEnter on whatever .md
+  -- file is in that window, causing markdownlint to run and error on virtual paths.
+  local saved_ei = vim.o.eventignore
+  vim.o.eventignore = "BufEnter,BufWinEnter,BufRead,BufReadPost,BufLeave,FileType,WinEnter"
+
   -- Create a new buffer
   local buf = vim.api.nvim_create_buf(true, false) -- listed, not scratch
 
-  -- Set buffer name
+  -- Set buffer name — absolute path in project root so linters can find their config
   local timestamp = os.date("%Y%m%d-%H%M%S")
-  local name = "aide-plan-" .. timestamp .. ".md"
+  local ok_ctx, ctx = pcall(require, "aide.context")
+  local plan_root = ok_ctx and ctx.get_project_root() or vim.fn.getcwd()
+  local name = plan_root .. "/aide-plan-" .. timestamp .. ".md"
   pcall(vim.api.nvim_buf_set_name, buf, name)
 
   -- Build content with header
@@ -3594,13 +3619,20 @@ function M.open_plan_editor(plan_text, instruction)
   vim.bo[buf].buftype = "" -- Make it a normal buffer (saveable)
   vim.bo[buf].modified = false
 
+  -- Signal linters to skip this buffer
+  vim.b[buf].markdownlint_disable = true
+  vim.b[buf].disable_markdownlint = true
+
   -- Focus the main editor so the split opens to the left of Aide
   focus_main_editor()
 
-  -- Open in a vertical split (use noautocmd to avoid triggering linters before setup)
+  -- Open in a vertical split
   vim.cmd("noautocmd vsplit")
   local win = vim.api.nvim_get_current_win()
   vim.cmd("noautocmd buffer " .. buf)
+
+  -- Restore event processing now that the buffer is placed
+  vim.o.eventignore = saved_ei
 
   -- Set window options
   vim.wo[win].wrap = true

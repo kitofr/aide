@@ -602,6 +602,32 @@ end, {
   desc = "Toggle Aide Zen mode",
 })
 
+-- Suppress LSP and linters on aide-plan-*.md files.
+-- These buffers are temporary plans — they shouldn't get markdown tooling attached.
+vim.api.nvim_create_autocmd({ "BufNewFile", "BufReadPost", "BufWinEnter", "BufEnter" }, {
+  group = group,
+  pattern = "*/aide-plan-*.md",
+  callback = function(ev)
+    local buf = ev.buf
+    -- Signal used by nvim-lint, none-ls, conform
+    vim.b[buf].markdownlint_disable = true
+    vim.b[buf].disable_markdownlint = true
+
+    -- Stop any LSP clients that attached (markdownlint, ltex, etc.)
+    vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(buf) then
+        return
+      end
+      for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
+        if client.name:find("markdownlint") or client.name:find("ltex") or client.name:find("markdown") then
+          vim.lsp.buf_detach_client(buf, client.id)
+        end
+      end
+    end)
+  end,
+  desc = "Suppress markdownlint LSP/linters on aide plan buffers",
+})
+
 -- Setup filetype for aide buffers.
 -- Using a custom filetype ("aide" / "aide_input") prevents markdown LSPs and
 -- linters (markdownlint, etc.) from attaching to virtual nofile buffers while
