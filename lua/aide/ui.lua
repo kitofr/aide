@@ -200,9 +200,10 @@ local function render_single_tool_expanded(tool, index)
   end
 
   -- Main line: "✓ Read: config.lua                              0.1s"
-  local action_target = tool.action
+  -- Strip newlines from action (defensive — tool names should never have them)
+  local action_target = (tool.action or ""):gsub("\n", " ")
   if tool.target then
-    local target = tostring(tool.target)
+    local target = (tostring(tool.target):match("([^\n]+)") or "")
     local short_target = vim.fn.fnamemodify(target, ":t")
     if short_target == "" then
       short_target = target
@@ -219,16 +220,19 @@ local function render_single_tool_expanded(tool, index)
 
   -- Command line if available (like Cursor shows: "$ npx tsc...")
   if tool.target and tool.category == "shell" then
-    local cmd = "  │ $ " .. tostring(tool.target)
+    -- Take only the first line of the target (shell commands can span lines)
+    local first_line = tostring(tool.target):match("([^\n]+)") or ""
+    local cmd = "  │ $ " .. first_line
     if #cmd > 52 then
       cmd = cmd:sub(1, 49) .. "..."
     end
     table.insert(lines, cmd)
   end
 
-  -- Result line if available
+  -- Result line if available (result may be multi-line; show first line only)
   if tool.result then
-    local result = "  │ " .. tostring(tool.result)
+    local first_line = tostring(tool.result):match("([^\n]+)") or ""
+    local result = "  │ " .. first_line
     if #result > 52 then
       result = result:sub(1, 49) .. "..."
     end
@@ -493,7 +497,19 @@ function M.refresh()
     table.insert(lines, "")
   end
 
-  vim.api.nvim_buf_set_lines(M.panel_buf, 0, -1, false, lines)
+  -- Flatten any lines that still contain embedded newlines (defensive guard)
+  local flat = {}
+  for _, l in ipairs(lines) do
+    if l:find("\n") then
+      for _, sub in ipairs(vim.split(l, "\n", { plain = true })) do
+        table.insert(flat, sub)
+      end
+    else
+      table.insert(flat, l)
+    end
+  end
+
+  vim.api.nvim_buf_set_lines(M.panel_buf, 0, -1, false, flat)
   vim.bo[M.panel_buf].modifiable = false
 
   -- Apply highlights
@@ -656,10 +672,11 @@ local function setup_input_syntax(buf)
   -- Create a namespace for input highlights
   local ns = vim.api.nvim_create_namespace("aide_input_hl")
 
-  -- Set up autocmd to highlight on text change
+  -- Set up autocmd to highlight on text change and refresh token count in winbar
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     buffer = buf,
     callback = function()
+      M.update_input_winbar()
       vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 
       local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
@@ -731,7 +748,9 @@ local function create_panel_buffer()
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "markdown" -- Use markdown for code block highlighting
+  -- Use a custom filetype so markdown LSPs/linters (markdownlint, etc.) don't attach.
+  -- The FileType autocmd in plugin/aide.lua links the syntax to markdown for highlighting.
+  vim.bo[buf].filetype = "aide"
   vim.bo[buf].modifiable = false
 
   pcall(vim.api.nvim_buf_set_name, buf, "aide://chat")
@@ -2095,6 +2114,41 @@ function M.show_help()
 end
 
 ---Apply shared padding/visual options to an aide window
+---Suppress linter-triggering autocmds while running fn(), then restore.
+---Prevents markdown LSPs/linters from attaching to Aide's nofile buffers.
+---@param fn fun()
+local function noautocmd(fn)
+  local saved = vim.o.eventignore
+  vim.o.eventignore = "BufEnter,BufWinEnter,BufLeave,BufRead,BufReadPost,FileType"
+  local ok, err = pcall(fn)
+  vim.o.eventignore = saved
+  if not ok then
+    error(err, 2)
+  end
+end
+
+---Set a buffer into a window without firing BufEnter autocmds.
+---@param win number
+---@param buf number
+local function set_buf_noautocmd(win, buf)
+  noautocmd(function()
+    vim.api.nvim_win_set_buf(win, buf)
+  end)
+end
+
+---Open a floating window without firing BufEnter autocmds.
+---@param buf number
+---@param enter boolean
+---@param win_config table
+---@return number win
+local function open_win_noautocmd(buf, enter, win_config)
+  local win
+  noautocmd(function()
+    win = vim.api.nvim_open_win(buf, enter, win_config)
+  end)
+  return win
+end
+
 ---Uses foldcolumn for left margin and sets fillchars for a clean look
 ---@param win number Window handle
 local function apply_window_padding(win)
@@ -2224,7 +2278,7 @@ function M.open_split()
   vim.cmd(cmd)
 
   M.panel_win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(M.panel_win, M.panel_buf)
+  set_buf_noautocmd(M.panel_win, M.panel_buf)
   vim.api.nvim_win_set_width(M.panel_win, cfg.ui.split_width)
 
   -- Window options
@@ -2242,7 +2296,7 @@ function M.open_split()
   -- Create input window at bottom of panel
   vim.cmd("belowright split")
   M.input_win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(M.input_win, M.input_buf)
+  set_buf_noautocmd(M.input_win, M.input_buf)
   vim.api.nvim_win_set_height(M.input_win, cfg.ui.input_height)
 
   vim.wo[M.input_win].number = false
@@ -2264,7 +2318,20 @@ end
 ---Get the winbar content for the input window
 ---@return string
 function M.get_input_winbar()
-  return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode  ? → help %*"
+  -- Show live token estimate when input buffer has content
+  local tok_hint = ""
+  if M.input_buf and vim.api.nvim_buf_is_valid(M.input_buf) then
+    local lines = vim.api.nvim_buf_get_lines(M.input_buf, 0, -1, false)
+    local text = table.concat(lines, "\n")
+    if text ~= "" and not text:match("^%s*$") then
+      local tokens = require("aide.tokens")
+      local count = tokens.estimate(text)
+      local over, _ = tokens.over_budget(count)
+      local hl = over and "%#DiagnosticWarn#" or "%#Comment#"
+      tok_hint = hl .. " " .. tokens.format(count) .. " %*"
+    end
+  end
+  return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode  ? → help %*" .. tok_hint
 end
 
 ---Update the input window winbar
@@ -2284,7 +2351,7 @@ function M.open_float()
   local row = 2
 
   -- Panel window
-  M.panel_win = vim.api.nvim_open_win(M.panel_buf, true, {
+  M.panel_win = open_win_noautocmd(M.panel_buf, true, {
     relative = "editor",
     width = width,
     height = height - cfg.ui.input_height - 2,
@@ -2304,7 +2371,7 @@ function M.open_float()
 
   -- Input window below panel
   local input_h = cfg.ui.input_height
-  M.input_win = vim.api.nvim_open_win(M.input_buf, true, {
+  M.input_win = open_win_noautocmd(M.input_buf, true, {
     relative = "editor",
     width = width,
     height = input_h,
@@ -2321,6 +2388,124 @@ function M.open_float()
 
   -- Auto-close both windows when either one is closed
   setup_window_link()
+end
+
+---@type number? Tab page number used by zen mode
+M._zen_tab = nil
+
+---Open Aide in a dedicated full-screen tab (Zen mode).
+---The chat panel fills the whole tab; the input sits at the bottom as a small
+---horizontal split — identical to the split layout but without any code windows.
+---Closing the tab (`:tabclose`) exits zen mode.
+---@param mode? string Initial mode ("ask"|"plan"|"agent"|"debug")
+function M.open_zen(mode)
+  if mode then
+    M.current_mode = mode
+  end
+
+  M.fetch_models()
+  M.setup_highlights()
+
+  -- Create buffers if needed (same pattern as M.open)
+  if not M.panel_buf or not vim.api.nvim_buf_is_valid(M.panel_buf) then
+    M.panel_buf = create_panel_buffer()
+  end
+  setup_panel_keymaps(M.panel_buf)
+  if not M.input_buf or not vim.api.nvim_buf_is_valid(M.input_buf) then
+    M.input_buf = create_input_buffer()
+  end
+  setup_input_keymaps(M.input_buf)
+
+  -- Reuse an existing zen tab if still open
+  if M._zen_tab and vim.fn.tabpagenr("$") >= M._zen_tab then
+    local tab_wins = vim.fn.tabpagebuflist(M._zen_tab)
+    if tab_wins and #tab_wins > 0 then
+      vim.cmd("tabnext " .. M._zen_tab)
+      vim.api.nvim_set_current_win(M.input_win or M.panel_win)
+      return
+    end
+  end
+
+  -- Open a brand new tab
+  vim.cmd("tabnew")
+  M._zen_tab = vim.fn.tabpagenr()
+
+  local cfg = config.get()
+
+  -- Panel fills the whole tab
+  M.panel_win = vim.api.nvim_get_current_win()
+  set_buf_noautocmd(M.panel_win, M.panel_buf)
+
+  vim.wo[M.panel_win].number = false
+  vim.wo[M.panel_win].relativenumber = false
+  vim.wo[M.panel_win].signcolumn = "no"
+  vim.wo[M.panel_win].wrap = true
+  vim.wo[M.panel_win].linebreak = true
+  vim.wo[M.panel_win].cursorline = false
+  vim.wo[M.panel_win].winbar = ""
+  vim.wo[M.panel_win].statusline = get_panel_statusline()
+  lock_aide_window(M.panel_win)
+  apply_window_padding(M.panel_win)
+
+  -- Input at the bottom
+  vim.cmd("belowright split")
+  M.input_win = vim.api.nvim_get_current_win()
+  set_buf_noautocmd(M.input_win, M.input_buf)
+  vim.api.nvim_win_set_height(M.input_win, cfg.ui.input_height)
+
+  vim.wo[M.input_win].number = false
+  vim.wo[M.input_win].relativenumber = false
+  vim.wo[M.input_win].signcolumn = "no"
+  vim.wo[M.input_win].winfixheight = true
+  vim.wo[M.input_win].winbar = M.get_input_winbar()
+  lock_aide_window(M.input_win)
+  apply_window_padding(M.input_win)
+
+  -- Close the tab when either window is closed
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = vim.api.nvim_create_augroup("AideZenClose", { clear = true }),
+    callback = function(ev)
+      local closed = tonumber(ev.match)
+      if closed == M.panel_win or closed == M.input_win then
+        M._zen_tab = nil
+        -- Close the other window; the tab will auto-close when empty
+        vim.schedule(function()
+          local other = (closed == M.panel_win) and M.input_win or M.panel_win
+          if other and vim.api.nvim_win_is_valid(other) then
+            pcall(vim.api.nvim_win_close, other, true)
+          end
+          M.panel_win = nil
+          M.input_win = nil
+          stop_spinner()
+        end)
+      end
+    end,
+  })
+
+  if #M.output_lines == 0 then
+    M.show_welcome()
+  else
+    M.scroll_to_bottom()
+  end
+
+  vim.api.nvim_set_current_win(M.input_win)
+  vim.cmd("startinsert")
+
+  M.update_winbar()
+  M.update_input_winbar()
+end
+
+---Toggle Zen mode — opens if not in a zen tab, closes (tabclose) if already there
+---@param mode? string
+function M.toggle_zen(mode)
+  if M._zen_tab and vim.fn.tabpagenr() == M._zen_tab then
+    vim.cmd("tabclose")
+    M._zen_tab = nil
+    M.panel_win = nil
+    M.input_win = nil
+  else
+    M.open_zen(mode)
+  end
 end
 
 ---Close the chat panel
@@ -3049,6 +3234,25 @@ function M.send_prompt()
         M.update_winbar()
       end
       aide.run(M.current_mode, expanded)
+      return
+    end
+  end
+
+  -- Token budget warning before sending
+  local tokens = require("aide.tokens")
+  local est = tokens.estimate(prompt)
+  local over, budget = tokens.over_budget(est)
+  if over then
+    local ok = vim.fn.confirm(
+      string.format(
+        "Estimated prompt size (%s) exceeds your context_budget (%s).\nSend anyway?",
+        tokens.format(est),
+        tokens.format(budget)
+      ),
+      "&Yes\n&No",
+      2
+    )
+    if ok ~= 1 then
       return
     end
   end

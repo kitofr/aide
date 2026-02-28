@@ -6,6 +6,16 @@ if vim.g.loaded_aide then
 end
 vim.g.loaded_aide = 1
 
+-- Register custom filetypes so Neovim (and other plugins) don't try to
+-- detect or override them for aide:// virtual buffers.
+if vim.filetype and vim.filetype.add then
+  vim.filetype.add({
+    pattern = {
+      ["aide://.*"] = "aide",
+    },
+  })
+end
+
 -- Check Neovim version
 if vim.fn.has("nvim-0.9.0") ~= 1 then
   vim.notify("Aide requires Neovim >= 0.9.0", vim.log.levels.ERROR)
@@ -566,7 +576,36 @@ end, {
   desc = "Stop the active Wiggum loop after the current task",
 })
 
--- Setup filetype for aide buffers
+-- :AideZen [mode] - Open Aide in a full-screen tab (Zen mode)
+vim.api.nvim_create_user_command("AideZen", function(opts)
+  local ui = require("aide.ui")
+  local mode = opts.args ~= "" and opts.args or nil
+  ui.open_zen(mode)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "ask", "plan", "agent", "debug" }
+  end,
+  desc = "Open Aide in a full-screen Zen tab",
+})
+
+-- :AideZenToggle [mode] - Toggle Aide Zen mode
+vim.api.nvim_create_user_command("AideZenToggle", function(opts)
+  local ui = require("aide.ui")
+  local mode = opts.args ~= "" and opts.args or nil
+  ui.toggle_zen(mode)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "ask", "plan", "agent", "debug" }
+  end,
+  desc = "Toggle Aide Zen mode",
+})
+
+-- Setup filetype for aide buffers.
+-- Using a custom filetype ("aide" / "aide_input") prevents markdown LSPs and
+-- linters (markdownlint, etc.) from attaching to virtual nofile buffers while
+-- still providing markdown-compatible syntax highlighting.
 vim.api.nvim_create_autocmd("FileType", {
   group = group,
   pattern = { "aide", "aide_input", "aide_review" },
@@ -577,6 +616,12 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.opt_local.number = false
     vim.opt_local.relativenumber = false
     vim.opt_local.signcolumn = "no"
+    -- Link syntax to markdown so code fences and headings are highlighted,
+    -- but without triggering markdown-specific LSP / linter tooling.
+    if vim.fn.exists("b:current_syntax") == 0 or vim.b.current_syntax ~= "markdown" then
+      pcall(vim.cmd, "runtime! syntax/markdown.vim")
+      vim.b.current_syntax = "markdown"
+    end
   end,
   desc = "Configure Aide buffer options",
 })

@@ -32,3 +32,4 @@ curvim-plan-*.md
 
 # Project-local config (not part of the plugin)
 aide.json
+.agents/sessions/

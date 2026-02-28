@@ -148,7 +148,8 @@ M.commands = {
 }
 
 ---Pattern to match slash commands at the start of input
-local COMMAND_PATTERN = "^/(%w+)%s*(.*)"
+---Allows hyphens in command names (e.g. /init-agents, /loop-stop)
+local COMMAND_PATTERN = "^/(%-?%w+[%w%-]*)%s*(.*)"
 
 ---Check if input starts with a slash command
 ---@param input string

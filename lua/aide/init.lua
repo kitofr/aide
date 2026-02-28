@@ -477,10 +477,15 @@ function M.run(mode, prompt)
         vim.defer_fn(function()
           ui.open_plan_editor(text_content)
         end, 300)
-      -- If agent mode and there are file edits, show review UI
+      -- If agent mode and there are file edits, show inline diff or review UI
       elseif mode == "agent" and #response.file_edits > 0 then
         vim.defer_fn(function()
-          review.open(response.file_edits)
+          local diff = require("aide.diff")
+          if diff.should_use_inline(response.file_edits) then
+            diff.apply_all(response.file_edits)
+          else
+            review.open(response.file_edits)
+          end
         end, 300)
       end
 

@@ -5,6 +5,7 @@
 ---@field keymaps AideKeymapsConfig
 ---@field notifications AideNotificationsConfig
 ---@field loop AideLoopConfig
+---@field context_budget number Warn when estimated tokens exceed this limit
 ---@field model? string
 ---@field debug boolean Enable debug logging
 ---@field prompt_log boolean Log prompts and responses to disk (cache dir)
@@ -25,6 +26,7 @@
 ---@field float_height number
 ---@field border string
 ---@field input_height number Height of the input window (in lines)
+---@field inline_diff_threshold number Use inline conflict markers when file edits ≤ this (0 = always use review UI)
 ---@field icons AideIcons
 
 ---@class AideIcons
@@ -81,6 +83,7 @@ M.defaults = {
     float_height = 0.8,
     border = "rounded",
     input_height = 5, -- height of the prompt input window (lines)
+    inline_diff_threshold = 1, -- use inline conflict markers when ≤ N files edited (0 = disabled)
     icons = {
       ask = "󰘥 ",
       plan = "󰙅 ",
@@ -115,6 +118,7 @@ M.defaults = {
     confirm_each = false, -- ask before each task (safe mode)
     max_tasks = 50, -- safety cap
   },
+  context_budget = 100000, -- warn when estimated prompt tokens exceed this
   model = nil, -- use CLI default
   prompt_log = false, -- log prompts and responses to stdpath("cache")/aide/prompts/
 }
