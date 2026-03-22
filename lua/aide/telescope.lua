@@ -406,8 +406,81 @@ function M.register_extension()
       actions = M.actions,
       references = M.references,
       history = M.history,
+      output = M.output,
     },
   })
+end
+
+---Fuzzy-search the current Aide panel output.
+---Each non-empty output line is an entry; selecting one jumps the panel to that line.
+---@param opts? table Telescope options
+function M.output(opts)
+  if not has_telescope() then
+    vim.notify("Aide: Telescope not installed", vim.log.levels.WARN)
+    return
+  end
+
+  local ui = require("aide.ui")
+
+  if #ui.output_lines == 0 then
+    vim.notify("Aide: No output to browse", vim.log.levels.INFO)
+    return
+  end
+
+  opts = opts or {}
+
+  local pickers = require("telescope.pickers")
+  local finders = require("telescope.finders")
+  local conf = require("telescope.config").values
+  local actions = require("telescope.actions")
+  local action_state = require("telescope.actions.state")
+
+  -- Build entries: (1-based line number, text)
+  local entries = {}
+  for i, line in ipairs(ui.output_lines) do
+    if line ~= "" then
+      table.insert(entries, { lnum = i, text = line })
+    end
+  end
+
+  pickers
+    .new(opts, {
+      prompt_title = "Aide Output",
+      finder = finders.new_table({
+        results = entries,
+        entry_maker = function(entry)
+          return {
+            value = entry,
+            display = string.format("%4d │ %s", entry.lnum, entry.text),
+            ordinal = entry.text,
+            lnum = entry.lnum,
+          }
+        end,
+      }),
+      sorter = conf.generic_sorter(opts),
+      attach_mappings = function(prompt_bufnr)
+        -- On selection: close picker and jump panel to that line
+        actions.select_default:replace(function()
+          local selection = action_state.get_selected_entry()
+          actions.close(prompt_bufnr)
+          if selection and ui.panel_win and vim.api.nvim_win_is_valid(ui.panel_win) then
+            -- Re-render so the buffer line count is accurate
+            ui.refresh()
+            -- Clamp to actual buffer length
+            local max = vim.api.nvim_buf_line_count(ui.panel_buf)
+            local target = math.min(selection.lnum, max)
+            pcall(vim.api.nvim_win_set_cursor, ui.panel_win, { target, 0 })
+            vim.api.nvim_win_call(ui.panel_win, function()
+              vim.cmd("normal! zz")
+            end)
+            -- Keep auto-scroll paused so the line stays visible
+            ui._user_scrolled = true
+          end
+        end)
+        return true
+      end,
+    })
+    :find()
 end
 
 return M

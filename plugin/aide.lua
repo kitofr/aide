@@ -602,6 +602,12 @@ end, {
   desc = "Toggle Aide Zen mode",
 })
 
+-- :AideOutput - Fuzzy-search the current panel output with Telescope
+vim.api.nvim_create_user_command("AideOutput", function()
+  local tel = require("aide.telescope")
+  tel.output()
+end, { desc = "Browse Aide panel output with Telescope" })
+
 -- Suppress LSP and linters on aide-plan-*.md files.
 -- These buffers are temporary plans — they shouldn't get markdown tooling attached.
 vim.api.nvim_create_autocmd({ "BufNewFile", "BufReadPost", "BufWinEnter", "BufEnter" }, {

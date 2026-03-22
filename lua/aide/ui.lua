@@ -65,6 +65,12 @@ M._busy_start = nil
 ---@type table? Current context info for display
 M.current_context = nil
 
+---@type boolean True when the user has manually scrolled up in the panel.
+---While true, refresh() will not auto-scroll to the bottom so the user can
+---read earlier output. Resets to false when the user presses G or moves to
+---the last line.
+M._user_scrolled = false
+
 ---@class AideLoopStateDisplay
 ---@field current number Current task number (1-based among pending)
 ---@field total number Total pending task count
@@ -515,16 +521,14 @@ function M.refresh()
   -- Apply highlights
   M.apply_highlights()
 
-  -- Scroll to show the last content line (not padding)
-  if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) and content_end_line > 0 then
+  -- Auto-scroll to bottom only when the user has not manually scrolled up.
+  -- If M._user_scrolled is true the cursor stays where the user left it.
+  if not M._user_scrolled and M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) and content_end_line > 0 then
     local win_height = vim.api.nvim_win_get_height(M.panel_win)
 
     if content_end_line <= win_height - 2 then
-      -- Content fits in window - show from top
       vim.api.nvim_win_set_cursor(M.panel_win, { 1, 0 })
     else
-      -- Content is larger than window - show last content at bottom
-      -- Set cursor to last content line and scroll it to bottom
       vim.api.nvim_win_set_cursor(M.panel_win, { content_end_line, 0 })
       vim.api.nvim_win_call(M.panel_win, function()
         vim.cmd("normal! zb")
@@ -1018,10 +1022,50 @@ local function setup_panel_keymaps(buf)
     M.pick_model()
   end, { buffer = buf, noremap = true, silent = true, desc = "Change model" })
 
+  -- Search/browse output with 'o' (Telescope) or '/' (built-in search)
+  vim.keymap.set("n", "o", function()
+    local tel = require("aide.telescope")
+    tel.output()
+  end, { buffer = buf, noremap = true, silent = true, desc = "Browse output with Telescope" })
+
   -- Help popup with '?'
   vim.keymap.set("n", "?", function()
     M.show_help()
   end, { buffer = buf, noremap = true, silent = true, desc = "Show help" })
+
+  -- Jump to input window with 'gi'
+  vim.keymap.set("n", "gi", function()
+    if M.input_win and vim.api.nvim_win_is_valid(M.input_win) then
+      vim.api.nvim_set_current_win(M.input_win)
+      vim.cmd("startinsert")
+    end
+  end, { buffer = buf, noremap = true, silent = true, desc = "Go to input" })
+
+  -- G — jump to bottom AND resume auto-scroll
+  vim.keymap.set("n", "G", function()
+    M._user_scrolled = false
+    local line_count = vim.api.nvim_buf_line_count(buf)
+    pcall(vim.api.nvim_win_set_cursor, 0, { line_count, 0 })
+    vim.cmd("normal! zb")
+  end, { buffer = buf, noremap = true, silent = true, desc = "Go to bottom / resume auto-scroll" })
+
+  -- Detect when user scrolls up manually — pause auto-scroll
+  vim.api.nvim_create_autocmd("CursorMoved", {
+    buffer = buf,
+    callback = function()
+      if not M.panel_win or not vim.api.nvim_win_is_valid(M.panel_win) then
+        return
+      end
+      local cursor = vim.api.nvim_win_get_cursor(M.panel_win)
+      local line_count = vim.api.nvim_buf_line_count(buf)
+      -- Consider "at bottom" if within 3 lines of the last content line
+      local content_end = math.max(1, line_count - 5) -- account for padding
+      if cursor[1] < content_end - 3 then
+        M._user_scrolled = true
+      end
+    end,
+    desc = "Detect manual scroll in Aide panel",
+  })
 end
 
 ---Setup keymaps for the input buffer
@@ -2741,7 +2785,9 @@ function M.set_busy(busy, activity)
   M.activity = activity or (busy and "working" or nil)
 
   if busy and not was_busy then
-    -- Starting a new task — record start time, clear any previous done indicator
+    -- Starting a new task — reset scroll lock so new output auto-scrolls
+    M._user_scrolled = false
+    -- Record start time, clear any previous done indicator
     M._busy_start = uv.now()
     M.is_done = false
     if M._done_timer then

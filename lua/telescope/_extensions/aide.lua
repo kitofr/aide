@@ -14,6 +14,7 @@ return telescope.register_extension({
     actions = aide_telescope.actions,
     references = aide_telescope.references,
     history = aide_telescope.history,
+    output = aide_telescope.output,
     -- Default picker
     aide = aide_telescope.actions,
   },
