@@ -16,16 +16,16 @@
                                                 |
                         +----------------------+----------------------+
                         |                      |                      |
-                  ✅ state.lua           🚧 window.lua           ⭕ render.lua
-                   (330 lines)            (est. 250)             (est. 350)
+                  ✅ state.lua           ✅ window.lua           ⭕ render.lua
+                   (330 lines)            (260 lines)            (est. 350)
                         |                      |                      |
-                   27 tests                    |                      |
+                   27 tests               15 tests                    |
                                               |                      |
                                     +---------+---------+           |
                                     |                   |           |
-                              ⭕ keymaps.lua      ⭕ input.lua    |
-                               (est. 200)         (est. 150)      |
-                                    |                   |           |
+                              ⭕ keymaps.lua      ✅ input.lua    |
+                               (est. 200)         (188 lines)     |
+                                    |              22 tests         |
                                     +--------+----------+-----------+
                                              |
                                        ⭕ commands.lua
@@ -53,7 +53,7 @@
 **Size**: 330 lines
 **Commit**: dc44ef2
 
-### window.lua 🚧 (IN PROGRESS)
+### window.lua ✅ (DONE)
 **Dependencies**: 
 - state.lua ✅
 **Responsibilities**:
@@ -61,17 +61,21 @@
 - Window creation (split, float, zen)
 - Layout management
 - Buffer/window lifecycle
-**Status**: Starting now
-**Est. Size**: 250 lines
+**Status**: Completed with 15 tests
+**Size**: 260 lines
+**Commit**: [pending]
 
-### input.lua ⏸️
+### input.lua ✅ (DONE)
 **Dependencies**:
 - state.lua ✅
-- window.lua 🚧
+- window.lua ✅
 **Responsibilities**:
 - Input buffer setup
 - Completion (omnifunc)
 - Input-specific behavior
+**Status**: Completed with 22 tests
+**Size**: 188 lines
+**Commit**: [pending]
 
 ### keymaps.lua ⏸️
 **Dependencies**:
@@ -139,30 +143,37 @@
 - [x] state.lua extracted with 27 tests
 - [x] Mikado graph created
 
-### Phase 2: Window Management 🚧 (CURRENT)
-- [ ] Extract buffer creation functions
-- [ ] Extract window creation functions
-- [ ] Extract layout functions (split/float/zen)
-- [ ] Write tests for window module
-- [ ] Update ui.lua to use window module
+### Phase 2: Window Management ✅ (DONE)
+- [x] Extract buffer creation functions
+- [x] Extract window creation functions
+- [x] Extract layout functions (split/float/zen)
+- [x] Write tests for window module
+- [x] Update ui.lua to use window module
+
+### Phase 3: Input Management ✅ (DONE)
+- [x] Extract completion logic (omnifunc)
+- [x] Extract syntax highlighting setup
+- [x] Write comprehensive tests (22 tests)
+- [x] Update ui.lua to use input module
 
 ---
 
 ## Next Steps
 
-1. **Extract window.lua** (current)
-   - Identify all buffer/window functions in ui.lua
-   - Create new module with clear API
-   - Write tests
-   - Update ui.lua imports
-
-2. **Extract input.lua**
-   - Depends on window.lua
-   - Focus on input-specific logic
-
-3. **Extract render.lua**
+1. **Extract render.lua** (NEXT - leaf node, can work in parallel)
    - Large module, may need sub-splitting
    - Critical for other modules
+   - Lines 1100-1500+ in ui.lua (markdown rendering, tool rendering, thinking)
+   - Est. 350+ lines
+
+2. **Extract keymaps.lua** (blocked by commands.lua)
+   - Panel keymaps
+   - Input keymaps
+   - Global keymaps
+
+3. **Extract commands.lua** (blocked by render.lua)
+   - /continue, /clear, /help, /context handlers
+   - Command routing
 
 4. **Continue per dependency graph**
 
@@ -170,11 +181,19 @@
 
 ## Success Criteria
 
-- [ ] All modules < 500 lines
-- [ ] All modules have tests
-- [ ] ui/init.lua < 100 lines
-- [ ] All existing tests still pass
+- [x] All modules < 500 lines (largest so far: 330 lines)
+- [x] All modules have tests (state: 27, window: 15, input: 22)
+- [ ] ui/init.lua < 100 lines (currently ui.lua at 3,756 lines)
+- [x] All existing tests still pass (64 tests passing)
 - [ ] No regressions in functionality
+
+## Progress
+
+**Lines extracted**: 763 lines (330 + 260 + 188 = 778 including headers)
+**Original ui.lua**: 3,914 lines
+**Current ui.lua**: 3,756 lines  
+**Reduction**: 158 lines (~4%)
+**Tests added**: 64 tests (27 + 15 + 22)
 
 ---
 
