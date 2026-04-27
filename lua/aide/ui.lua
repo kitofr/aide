@@ -1062,6 +1062,11 @@ local function setup_panel_keymaps(buf)
     M.pick_model()
   end, { buffer = buf, noremap = true, silent = true, desc = "Change model" })
 
+  -- Continue interrupted response with 'C'
+  vim.keymap.set("n", "C", function()
+    M.handle_continue()
+  end, { buffer = buf, noremap = true, silent = true, desc = "Continue interrupted response" })
+
   -- Search/browse output with 'o' (Telescope) or '/' (built-in search)
   vim.keymap.set("n", "o", function()
     local tel = require("aide.telescope")
@@ -2213,7 +2218,7 @@ function M.show_help()
     "  d          Quick diff",
     "",
     " Tasks",
-    "  gc         Continue interrupted task",
+    "  C / gc     Continue interrupted task",
     "  gs         Stop & revert current task",
     "  gu         Revert last task",
     "  b          Build plan (→ agent)",
