@@ -185,7 +185,13 @@
 - [x] **commands.lua**: Extract /clear, /continue, /help handlers (14 tests)
 - [x] **model_picker.lua**: Extract model selection UI (18 tests)
 - [x] **statusline.lua**: Extract statusline generation (14 tests)
-- [ ] Integrate all three into ui.lua (NEXT)
+- [x] Integrate into ui.lua (statusline, commands partially integrated)
+
+### Phase 6: Integration Complete 🚧 (CURRENT)
+- [x] statusline.lua integrated (get_panel_statusline, get_input_winbar)
+- [x] commands.lua integrated (show_help)
+- [ ] model_picker.lua full integration
+- [ ] Clean up remaining duplicates
 
 ---
 
@@ -230,10 +236,17 @@
 - statusline.lua: 108 lines (14 tests)
 
 **Original ui.lua**: 3,914 lines
-**Current ui.lua**: 3,754 lines (TBD after integrations)
-**Reduction**: 160+ lines (~4%+, more after integrations)
+**Current ui.lua**: 3,637 lines (after partial integrations)
+**Reduction**: 277 lines (~7%)
 **Tests added**: 137 tests total ✅
 **All tests passing**: 137/137 ✅
+
+### Integrations Done
+- ✅ render.lua → ui.lua (setup_highlights)
+- ✅ input.lua → ui.lua (complete function)
+- ✅ statusline.lua → ui.lua (get_panel_statusline, get_input_winbar)
+- ✅ commands.lua → ui.lua (show_help)
+- ⏸️ model_picker.lua → ui.lua (partial, needs more work)
 
 ---
 

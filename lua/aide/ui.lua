@@ -1257,46 +1257,17 @@ end
 ---Layout: [mode] | [spinner] | [model]                          [? help]
 ---@return string
 local function get_panel_statusline()
-  local left = {}
-  local right = {}
-
-  -- Left: mode badge (always first)
-  local icon = get_mode_icon(M.current_mode)
-  local label = MODE_LABELS[M.current_mode] or M.current_mode
-  table.insert(left, "%#AideMode" .. label .. "#  " .. icon .. label .. "  %*")
-
-  -- Left: loop progress (takes priority over generic busy indicator)
-  if M.loop_state then
-    local ls = M.loop_state
-    local short = ls.task:sub(1, 30) .. (ls.task:len() > 30 and "…" or "")
-    local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
-    table.insert(
-      left,
-      "%#DiagnosticInfo# "
-        .. spinner
-        .. string.format(" task %d/%d: %s ", ls.current, ls.total, short)
-        .. "%*"
-    )
-  -- Left: status indicator (done / busy / thinking)
-  elseif M.is_done and not M.is_busy then
-    local activity = M.activity or "done"
-    table.insert(left, "%#DiagnosticOk# ✓ " .. activity .. " %*")
-  elseif M.is_busy or M.is_thinking then
-    local spinner = SPINNER_FRAMES[M.spinner_frame] or SPINNER_FRAMES[1]
-    local activity = M.activity or "working"
-    table.insert(left, "%#DiagnosticInfo# " .. spinner .. " " .. activity .. " %*")
-  end
-
-  -- Left: model
-  if M.current_model then
-    local model_display = M.get_model_display()
-    table.insert(left, "%#AideStlModel# " .. model_display .. " %*")
-  end
-
-  -- Right: compact help hint
-  table.insert(right, "%#AideStlHints# ? help %*")
-
-  return table.concat(left, "%#AideStlSep#│%*") .. "%=" .. table.concat(right, "")
+  local statusline = require("aide.ui.statusline")
+  return statusline.get_panel_statusline({
+    mode = M.current_mode,
+    is_done = M.is_done,
+    is_busy = M.is_busy,
+    is_thinking = M.is_thinking,
+    activity = M.activity,
+    model_display = M.current_model and M.get_model_display() or nil,
+    loop_state = M.loop_state,
+    spinner_frame = M.spinner_frame,
+  })
 end
 
 ---Update the panel statusline (the single consolidated bar at the bottom of the output window)
@@ -2044,93 +2015,8 @@ end
 
 ---Show a floating help popup with all panel keybindings
 function M.show_help()
-  local lines = {
-    " Aide — Keyboard Shortcuts",
-    "",
-    " Modes",
-    "  <S-Tab>    Cycle mode (Agent → Plan → Ask)",
-    "",
-    " Prompt",
-    "  <CR>       Send prompt",
-    "  <C-CR>     Send prompt (insert mode)",
-    "  <S-CR>     Continue interrupted response",
-    "  <C-c>      Cancel running request",
-    "",
-    " Navigation",
-    "  t          Toggle tool details",
-    "  T          Toggle thinking details",
-    "  m          Change model",
-    "  y          Copy response to clipboard",
-    "  e          Export to editable buffer",
-    "",
-    " Review",
-    "  r          Review git changes",
-    "  d          Quick diff",
-    "",
-    " Tasks",
-    "  C / gc     Continue interrupted task",
-    "  gs         Stop & revert current task",
-    "  gu         Revert last task",
-    "  b          Build plan (→ agent)",
-    "  B          Execute plan immediately",
-    "",
-    " Input",
-    "  ## / @@    Open file picker (Telescope)",
-    "  /          Slash commands (at line start)",
-    "  <C-Space>  Manual completion",
-    "",
-    " General",
-    "  q          Close panel",
-    "  ?          This help",
-    "",
-    " Press q or <Esc> to close",
-  }
-
-  local width = 48
-  local height = #lines
-
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].bufhidden = "wipe"
-
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = "minimal",
-    border = "rounded",
-    title = " Help ",
-    title_pos = "center",
-  })
-
-  vim.wo[win].cursorline = true
-  vim.wo[win].winhl = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:Visual"
-
-  -- Apply highlights for section headers
-  local ns = vim.api.nvim_create_namespace("aide_help")
-  for i, line in ipairs(lines) do
-    if line:match("^  ") and not line:match("^  [< ]") and line:match("%S") then
-      -- Section headers (lines starting with an icon)
-      vim.api.nvim_buf_add_highlight(buf, ns, "Title", i - 1, 0, -1)
-    elseif line:match("^ Aide") then
-      vim.api.nvim_buf_add_highlight(buf, ns, "DiagnosticInfo", i - 1, 0, -1)
-    elseif line:match("Press q") then
-      vim.api.nvim_buf_add_highlight(buf, ns, "Comment", i - 1, 0, -1)
-    end
-  end
-
-  -- Close on q, <Esc>, or ?
-  local close = function()
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-  end
-  for _, key in ipairs({ "q", "<Esc>", "?" }) do
-    vim.keymap.set("n", key, close, { buffer = buf, nowait = true })
-  end
+  local commands = require("aide.ui.commands")
+  commands.show_help()
 end
 
 ---Apply shared padding/visual options to an aide window
@@ -2341,11 +2227,8 @@ function M.get_input_winbar()
     local lines = vim.api.nvim_buf_get_lines(M.input_buf, 0, -1, false)
     local text = table.concat(lines, "\n")
     if text ~= "" and not text:match("^%s*$") then
-      local tokens = require("aide.tokens")
-      local count = tokens.estimate(text)
-      local over, _ = tokens.over_budget(count)
-      local hl = over and "%#DiagnosticWarn#" or "%#Comment#"
-      tok_hint = hl .. " " .. tokens.format(count) .. " %*"
+      local statusline = require("aide.ui.statusline")
+      tok_hint = " " .. statusline.get_input_winbar(text)
     end
   end
   return "%#Comment# ## @@ → files  / → cmds  <S-Tab> → mode  ? → help %*" .. tok_hint
