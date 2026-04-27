@@ -64,7 +64,6 @@ function M.build_command(config, request, session_id)
   if session_id then
     table.insert(args, "--resume")
     table.insert(args, session_id)
-    cfg.debug("Resuming session: %s", session_id:sub(1, 8))
   end
 
   -- Mode flag: only "ask" and "plan" are valid CLI modes
@@ -139,14 +138,6 @@ function M.parse_line(line)
   end
 
   local msg_type = data.type
-  local cfg = require("aide.config")
-
-  -- Debug log when enabled
-  if cfg.is_debug() then
-    local keys = vim.tbl_keys(data)
-    table.sort(keys)
-    cfg.debug("CLI: type=%s keys=[%s]", msg_type or "nil", table.concat(keys, ","))
-  end
 
   -- Handle system/init messages - extract session_id
   if msg_type == "system" then
@@ -256,15 +247,6 @@ function M.parse_line(line)
       tool_name = data.name or data.tool_name or data["function"] or "tool"
     end
 
-    if cfg.is_debug() then
-      cfg.debug(
-        "Tool call parsed: name=%s, subtype=%s, has_input=%s",
-        tool_name,
-        subtype or "nil",
-        tool_input and "yes" or "no"
-      )
-    end
-
     -- Only emit for "started" to avoid duplicates (completed has same info)
     if subtype == "completed" then
       return nil -- Skip completed, we already showed started
@@ -372,9 +354,6 @@ function M.parse_line(line)
   -- If we have any data with a name field that looks like a tool, treat it as a tool call
   local tool_name, tool_input = find_tool_name(data, 0)
   if tool_name and tool_name ~= "tool" then
-    if cfg.is_debug() then
-      cfg.debug("Fallback tool detection: %s", tool_name)
-    end
     return {
       type = "tool_call",
       tool_name = tool_name,
