@@ -223,7 +223,7 @@ function M.run(request, callbacks, session_id)
         -- Provide helpful hints for common error codes
         if result.code == 143 then
           error_msg =
-            "Timeout - task took too long. Press 'C' or type /continue to resume, or break into smaller steps."
+            "Timeout - task took too long. Press <S-CR> (Shift-Enter) or type /continue to resume, or break into smaller steps."
         elseif result.code == 137 then
           error_msg = "Out of memory - try a smaller task or increase system resources."
         elseif result.code == 130 then

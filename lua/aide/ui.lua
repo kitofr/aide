@@ -1128,6 +1128,15 @@ local function setup_input_keymaps(buf)
     M.send_prompt()
   end, opts)
 
+  -- Continue interrupted response with Shift-Enter
+  vim.keymap.set("n", "<S-CR>", function()
+    M.handle_continue()
+  end, vim.tbl_extend("force", opts, { desc = "Continue interrupted response" }))
+
+  vim.keymap.set("i", "<S-CR>", function()
+    M.handle_continue()
+  end, vim.tbl_extend("force", opts, { desc = "Continue interrupted response" }))
+
   -- Ctrl+Space to trigger omni-completion (doesn't interfere with Copilot)
   vim.keymap.set("i", "<C-Space>", "<C-x><C-o><C-p>", { buffer = buf, noremap = true })
 
@@ -2186,6 +2195,7 @@ function M.show_welcome()
     "╰──────────────────────────────────────────╯",
     "",
     "Type your prompt below and press Enter!",
+    "Shift-Enter to continue interrupted tasks.",
     "Press ? for all keyboard shortcuts.",
     "",
   }
@@ -2204,6 +2214,7 @@ function M.show_help()
     " Prompt",
     "  <CR>       Send prompt",
     "  <C-CR>     Send prompt (insert mode)",
+    "  <S-CR>     Continue interrupted response",
     "  <C-c>      Cancel running request",
     "",
     " Navigation",
