@@ -29,6 +29,12 @@ M.input_buf = nil
 ---@type number?
 M.input_win = nil
 
+---@type number? Last real editor buffer (non-Aide)
+M.last_editor_buf = nil
+
+---@type number? Last real editor window (non-Aide)
+M.last_editor_win = nil
+
 ---@type "ask"|"plan"|"agent"
 M.current_mode = "agent"
 
@@ -70,6 +76,13 @@ M.current_context = nil
 ---read earlier output. Resets to false when the user presses G or moves to
 ---the last line.
 M._user_scrolled = false
+
+---Check if a window is an Aide window (panel or input)
+---@param win number Window handle
+---@return boolean
+local function is_aide_window(win)
+  return win == M.panel_win or win == M.input_win
+end
 
 ---@class AideLoopStateDisplay
 ---@field current number Current task number (1-based among pending)
@@ -779,6 +792,29 @@ local function aide_complete(findstart, base)
       start = start - 1
     end
 
+    -- Widen for bracketed or quoted references: @[ or #[ or @" or #"
+    local line_to_cursor = line:sub(1, col)
+
+    -- Check for @[ or #[
+    local last_at_bracket = line_to_cursor:match(".*()[@#]%[")
+    if last_at_bracket then
+      local after_bracket = line_to_cursor:sub(last_at_bracket)
+      if not after_bracket:find("]", 1, true) then
+        -- No closing ] between [ and cursor, set start to [ position
+        start = last_at_bracket + 1  -- +1 because () returns position before match
+      end
+    end
+
+    -- Check for @" or #"
+    local last_at_quote = line_to_cursor:match('.*()[@#]"')
+    if last_at_quote then
+      local after_quote = line_to_cursor:sub(last_at_quote)
+      if not after_quote:find('"', 2, true) then
+        -- No closing " between opening " and cursor
+        start = last_at_quote + 1
+      end
+    end
+
     return start
   else
     local completions = {}
@@ -828,8 +864,10 @@ local function aide_complete(findstart, base)
               seen[rel_path] = true
               -- Check if buffer has unsaved changes
               local modified = vim.bo[bufnr].modified and " ●" or ""
+              -- Wrap in brackets if path contains spaces
+              local value = rel_path:find(" ", 1, true) and ("[" .. rel_path .. "]") or rel_path
               table.insert(completions, {
-                word = ref_prefix .. rel_path,
+                word = ref_prefix .. value,
                 menu = "[Buffer" .. modified .. "]",
                 kind = "Buf",
               })
@@ -845,8 +883,10 @@ local function aide_complete(findstart, base)
         for _, ref in ipairs(refs) do
           local ref_path = ref:gsub("^[@#]", "")
           if not seen[ref_path] then
+            -- Wrap in brackets if path contains spaces
+            local value = ref_path:find(" ", 1, true) and ("[" .. ref_path .. "]") or ref_path
             table.insert(completions, {
-              word = ref_prefix .. ref_path,
+              word = ref_prefix .. value,
               menu = "[File]",
               kind = "Ref",
             })
@@ -1211,11 +1251,90 @@ local function setup_input_keymaps(buf)
   })
 end
 
+---Setup autocmd to track the last real editor buffer/window
+local function setup_editor_tracking()
+  vim.api.nvim_create_autocmd({ "BufLeave", "BufEnter" }, {
+    group = vim.api.nvim_create_augroup("AideLastEditor", { clear = true }),
+    callback = function(args)
+      local buf = args.buf
+      local win = vim.api.nvim_get_current_win()
+      local name = vim.api.nvim_buf_get_name(buf)
+
+      -- Skip empty buffers
+      if name == "" then
+        return
+      end
+
+      -- Skip aide:// buffers
+      if name:match("^aide://") then
+        return
+      end
+
+      -- Skip special buffer types
+      if vim.bo[buf].buftype ~= "" then
+        return
+      end
+
+      -- Skip if current window is an Aide window
+      if is_aide_window(win) then
+        return
+      end
+
+      -- Record this buffer/window pair
+      M.last_editor_buf = buf
+      M.last_editor_win = win
+    end,
+  })
+end
+
+---Get the active editor buffer (last real editor buffer that's still valid)
+---@return number? Buffer number or nil if no valid editor buffer
+function M.get_active_editor_buf()
+  if not M.last_editor_buf then
+    return nil
+  end
+
+  -- Check if buffer is still valid
+  if not vim.api.nvim_buf_is_valid(M.last_editor_buf) then
+    return nil
+  end
+
+  -- Check if buffer is loaded
+  if not vim.api.nvim_buf_is_loaded(M.last_editor_buf) then
+    return nil
+  end
+
+  -- Re-check that it's not an Aide buffer
+  local name = vim.api.nvim_buf_get_name(M.last_editor_buf)
+  if name:match("^aide://") then
+    return nil
+  end
+
+  return M.last_editor_buf
+end
+
 ---Open the chat panel
 ---@param mode? "ask"|"plan"|"agent"
 function M.open(mode)
   if mode then
     M.current_mode = mode
+  end
+
+  -- Setup editor tracking (idempotent due to clear = true)
+  setup_editor_tracking()
+
+  -- Capture current buffer/window if it's a valid editor buffer
+  local current_buf = vim.api.nvim_get_current_buf()
+  local current_win = vim.api.nvim_get_current_win()
+  local current_name = vim.api.nvim_buf_get_name(current_buf)
+  if
+    current_name ~= ""
+    and not current_name:match("^aide://")
+    and vim.bo[current_buf].buftype == ""
+    and not is_aide_window(current_win)
+  then
+    M.last_editor_buf = current_buf
+    M.last_editor_win = current_win
   end
 
   -- Fetch available models (async, non-blocking)
@@ -1244,6 +1363,8 @@ function M.open(mode)
   if M.panel_win and vim.api.nvim_win_is_valid(M.panel_win) then
     vim.api.nvim_set_current_win(M.input_win or M.panel_win)
     M.refresh()
+    M.update_winbar()
+    M.update_input_winbar()
     return
   end
 
@@ -2215,13 +2336,6 @@ local function lock_aide_window(win)
   if vim.fn.has("nvim-0.10") == 1 then
     vim.wo[win].winfixbuf = true
   end
-end
-
----Check whether a window belongs to the Aide panel
----@param win number Window handle
----@return boolean
-local function is_aide_window(win)
-  return win == M.panel_win or win == M.input_win
 end
 
 ---Focus a non-Aide editor window, creating one if none exist.

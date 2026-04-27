@@ -251,7 +251,13 @@ function M.references(opts, prefix, target_buf, target_win)
           actions.close(prompt_bufnr)
           local selection = action_state.get_selected_entry()
           if selection then
-            local ref = prefix .. selection.value
+            -- Wrap in brackets if path contains spaces
+            local ref
+            if selection.value:find(" ", 1, true) then
+              ref = prefix .. "[" .. selection.value .. "]"
+            else
+              ref = prefix .. selection.value
+            end
 
             -- If we have a target buffer/window, insert there
             if target_win and vim.api.nvim_win_is_valid(target_win) then

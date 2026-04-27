@@ -173,8 +173,9 @@ function M.run(mode, prompt)
     return
   end
 
-  -- Get context
-  local ctx = context.get_context(nil, mode == "agent")
+  -- Get context (use last editor buffer if available)
+  local active_buf = ui.get_active_editor_buf()
+  local ctx = context.get_context(active_buf, mode == "agent")
 
   -- Expand @file references in prompt
   local file_expanded_prompt, refs = references.expand(prompt, ctx.project_root)

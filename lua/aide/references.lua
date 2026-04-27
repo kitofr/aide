@@ -13,9 +13,62 @@ local M = {}
 ---@field content string? File content
 ---@field error string? Error message if failed
 
----Pattern to match @ and # references
----Matches @path/to/file.lua, #path/to/file.lua, @./relative, #~/home, etc.
-local REFERENCE_PATTERN = "[@#]([%w%._%-/~%*%[%]%{%}]+)"
+---Pattern to match the bare @/# reference form (stops at whitespace)
+local BARE_PATTERN = "^[%w%._%-/~%*%[%]%{%}]+"
+
+---Scan a string for @/# references, supporting three forms:
+---  1. Bare:    @path/to/file.md   (stops at whitespace)
+---  2. Bracket: @[path with spaces/file.md]
+---  3. Quote:   @"path with spaces/file.md"
+---@param text string
+---@return { path: string, raw: string, start: number, stop: number }[]
+local function scan_references(text)
+  local out = {}
+  local i, n = 1, #text
+  while i <= n do
+    local c = text:sub(i, i)
+    if c == "@" or c == "#" then
+      local next_c = text:sub(i + 1, i + 1)
+      local path, consumed
+      if next_c == "[" then
+        -- Bracketed form: @[path with spaces]
+        local close = text:find("]", i + 2, true)
+        if close then
+          path = text:sub(i + 2, close - 1)
+          consumed = close - i + 1
+        end
+      elseif next_c == '"' then
+        -- Quoted form: @"path with spaces"
+        local close = text:find('"', i + 2, true)
+        if close then
+          path = text:sub(i + 2, close - 1)
+          consumed = close - i + 1
+        end
+      else
+        -- Bare form: @path (stops at whitespace)
+        local m = text:sub(i + 1):match(BARE_PATTERN)
+        if m and #m > 0 then
+          path = m
+          consumed = #m + 1
+        end
+      end
+      if path and #path > 0 then
+        table.insert(out, {
+          path = path,
+          raw = text:sub(i, i + consumed - 1),
+          start = i,
+          stop = i + consumed - 1,
+        })
+        i = i + consumed
+      else
+        i = i + 1
+      end
+    else
+      i = i + 1
+    end
+  end
+  return out
+end
 
 ---Check if a path is a glob pattern
 ---@param path string
@@ -290,10 +343,10 @@ function M.extract_references(text)
   local refs = {}
   local seen = {}
 
-  for ref in text:gmatch(REFERENCE_PATTERN) do
-    if not seen[ref] then
-      seen[ref] = true
-      table.insert(refs, ref)
+  for _, m in ipairs(scan_references(text)) do
+    if not seen[m.path] then
+      seen[m.path] = true
+      table.insert(refs, m.path)
     end
   end
 
@@ -311,28 +364,36 @@ function M.expand(prompt, project_root)
     project_root = context.get_project_root()
   end
 
-  local refs = M.extract_references(prompt)
-  if #refs == 0 then
+  local matches = scan_references(prompt)
+  if #matches == 0 then
     return prompt, {}
   end
 
   local parsed_refs = {}
   local expanded_contents = {}
   local errors = {}
+  local seen = {}
 
-  for _, ref_str in ipairs(refs) do
-    local ref = M.parse_reference(ref_str, project_root)
-    table.insert(parsed_refs, ref)
+  for _, m in ipairs(matches) do
+    if not seen[m.path] then
+      seen[m.path] = true
+      local ref = M.parse_reference(m.path, project_root)
+      table.insert(parsed_refs, ref)
 
-    if ref.error then
-      table.insert(errors, string.format("Warning: %s - %s", ref_str, ref.error))
-    elseif ref.content then
-      table.insert(expanded_contents, ref.content)
+      if ref.error then
+        table.insert(errors, string.format("Warning: %s - %s", m.path, ref.error))
+      elseif ref.content then
+        table.insert(expanded_contents, ref.content)
+      end
     end
   end
 
-  -- Remove @ and # references from prompt
-  local clean_prompt = prompt:gsub(REFERENCE_PATTERN, "")
+  -- Strip each matched span (reverse order keeps earlier indices valid)
+  local clean_prompt = prompt
+  for i = #matches, 1, -1 do
+    local m = matches[i]
+    clean_prompt = clean_prompt:sub(1, m.start - 1) .. clean_prompt:sub(m.stop + 1)
+  end
   clean_prompt = clean_prompt:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
 
   -- Build final prompt
@@ -360,7 +421,7 @@ end
 ---@param prompt string
 ---@return boolean
 function M.has_references(prompt)
-  return prompt:match(REFERENCE_PATTERN) ~= nil
+  return #scan_references(prompt) > 0
 end
 
 ---Get completion candidates for @ references
@@ -415,5 +476,8 @@ function M.complete(prefix, project_root)
   table.sort(candidates)
   return candidates
 end
+
+-- Expose scanner for testing
+M._scan = scan_references
 
 return M
