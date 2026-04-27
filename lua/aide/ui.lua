@@ -2779,7 +2779,11 @@ function M.cycle_mode()
   end
 
   local next_idx = (current_idx % #MODES) + 1
+  local old_mode = M.current_mode
   M.current_mode = MODES[next_idx]
+
+  -- Debug logging
+  config.debug("Mode cycle: %s (idx %d) -> %s (idx %d)", old_mode, current_idx, M.current_mode, next_idx)
 
   M.refresh()
   M.update_winbar()
@@ -3426,6 +3430,7 @@ function M.send_prompt()
   end
 
   -- Regular prompt
+  config.debug("Submitting prompt with mode: %s", M.current_mode)
   aide.run(M.current_mode, prompt)
 end
 

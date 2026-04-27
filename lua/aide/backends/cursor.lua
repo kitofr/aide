@@ -43,6 +43,9 @@ function M.build_command(config, request, session_id)
   -- Print mode for headless/script usage
   table.insert(args, "--print")
 
+  -- Trust workspace (required for --print mode to work properly)
+  table.insert(args, "--trust")
+
   -- Auto-approve MCP servers (configurable)
   if config.cli.auto_approve_mcp then
     table.insert(args, "--approve-mcps")
@@ -65,16 +68,23 @@ function M.build_command(config, request, session_id)
   end
 
   -- Mode flag: only "ask" and "plan" are valid CLI modes
-  -- "agent" is the default when no --mode is passed
+  -- When no --mode is passed, CLI has full tool access (agent/edit mode)
+  -- This requires --print and --trust flags to enable file editing
   -- "debug" uses "ask" mode with extra context
+  cfg.debug("Building command for mode: %s", request.mode)
   if request.mode == "ask" or request.mode == "plan" then
     table.insert(args, "--mode")
     table.insert(args, request.mode)
+    cfg.debug("Using CLI mode: %s", request.mode)
   elseif request.mode == "debug" then
     table.insert(args, "--mode")
     table.insert(args, "ask")
+    cfg.debug("Using CLI mode: ask (debug mode)")
+  else
+    -- For "agent" mode, don't pass --mode flag
+    -- Combined with --print and --trust, this gives full tool access including edits
+    cfg.debug("Using CLI full tool access (agent mode) for request mode: %s", request.mode)
   end
-  -- For "agent" mode, we don't pass --mode (it's the default)
 
   -- Model if specified
   if config.model then
