@@ -16,10 +16,10 @@
                                                 |
                         +----------------------+----------------------+
                         |                      |                      |
-                  ✅ state.lua           ✅ window.lua           ⭕ render.lua
-                   (330 lines)            (260 lines)            (est. 350)
+                  ✅ state.lua           ✅ window.lua           ✅ render.lua
+                   (330 lines)            (260 lines)            (280 lines)
                         |                      |                      |
-                   27 tests               15 tests                    |
+                   27 tests               15 tests               27 tests
                                               |                      |
                                     +---------+---------+           |
                                     |                   |           |
@@ -87,14 +87,18 @@
 - Input keymaps
 - Global keymaps
 
-### render.lua ⏸️
+### render.lua ✅ (DONE)
 **Dependencies**:
 - state.lua ✅
 **Responsibilities**:
 - Markdown rendering
-- Tool rendering
-- Thinking rendering
+- Tool rendering (collapsed/expanded)
+- Thinking rendering (collapsed/expanded)
 - Highlight application
+- Header generation
+**Status**: Completed with 27 tests
+**Size**: 280 lines
+**Commit**: [pending]
 
 ### commands.lua ⏸️
 **Dependencies**:
@@ -156,6 +160,14 @@
 - [x] Write comprehensive tests (22 tests)
 - [x] Update ui.lua to use input module
 
+### Phase 4: Rendering ✅ (DONE - PARALLEL)
+- [x] Extract header generation
+- [x] Extract highlight setup and application
+- [x] Extract tool rendering (collapsed/expanded)
+- [x] Extract thinking section rendering
+- [x] Write comprehensive tests (27 tests)
+- [ ] Update ui.lua to use render module (NEXT)
+
 ---
 
 ## Next Steps
@@ -189,11 +201,11 @@
 
 ## Progress
 
-**Lines extracted**: 763 lines (330 + 260 + 188 = 778 including headers)
+**Lines extracted**: ~1,060 lines (330 + 260 + 188 + 280 = 1,058 including headers)
 **Original ui.lua**: 3,914 lines
-**Current ui.lua**: 3,756 lines  
-**Reduction**: 158 lines (~4%)
-**Tests added**: 64 tests (27 + 15 + 22)
+**Current ui.lua**: 3,756 lines (input extraction), TBD after render integration
+**Reduction**: 158+ lines (~4%+)
+**Tests added**: 91 tests (27 state + 15 window + 22 input + 27 render)
 
 ---
 
