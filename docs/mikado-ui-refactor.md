@@ -166,7 +166,7 @@
 - [x] Extract tool rendering (collapsed/expanded)
 - [x] Extract thinking section rendering
 - [x] Write comprehensive tests (27 tests)
-- [ ] Update ui.lua to use render module (NEXT)
+- [x] Update ui.lua to use render module
 
 ---
 
@@ -203,9 +203,10 @@
 
 **Lines extracted**: ~1,060 lines (330 + 260 + 188 + 280 = 1,058 including headers)
 **Original ui.lua**: 3,914 lines
-**Current ui.lua**: 3,756 lines (input extraction), TBD after render integration
-**Reduction**: 158+ lines (~4%+)
+**Current ui.lua**: 3,754 lines (after all integrations)
+**Reduction**: 160 lines (~4%)
 **Tests added**: 91 tests (27 state + 15 window + 22 input + 27 render)
+**All tests passing**: 91/91 new tests ✅
 
 ---
 

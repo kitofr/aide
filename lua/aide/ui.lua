@@ -638,6 +638,11 @@ end
 
 ---Setup highlights (uses semantic groups for colorscheme compatibility)
 function M.setup_highlights()
+  -- Use render module for base highlights
+  local render = require("aide.ui.render")
+  render.setup_highlights()
+
+  -- Additional Aide-specific highlights
   local function hl(name, opts)
     -- Only set if not already defined by user/colorscheme
     if vim.fn.hlexists(name) == 0 or vim.tbl_isempty(vim.api.nvim_get_hl(0, { name = name })) then
@@ -651,8 +656,6 @@ function M.setup_highlights()
   hl("AideModePlan", { link = "DiagnosticHint" })
   hl("AideModeAgent", { link = "DiagnosticWarn" })
   hl("AideModeDebug", { link = "DiagnosticError" })
-  hl("AideThinking", { link = "Comment" })
-  hl("AideThinkingIcon", { link = "DiagnosticWarn" })
   hl("AideError", { link = "DiagnosticError" })
   hl("AideFilePath", { link = "Directory" })
   hl("AideSuccess", { link = "DiagnosticOk" })
@@ -671,11 +674,6 @@ function M.setup_highlights()
   hl("AideStlThinking", { link = "DiagnosticWarn" })
   hl("AideStlHints", { link = "StatusLineNC" })
   hl("AideStlSep", { link = "StatusLineNC" })
-
-  -- Input syntax highlights
-  hl("AideFileRef", { link = "Directory" })
-  hl("AideMcpRef", { link = "Special" })
-  hl("AideSlashCmd", { link = "Keyword" })
 
   -- Status banner highlights
   hl("AideBusy", { link = "DiagnosticWarn" })
