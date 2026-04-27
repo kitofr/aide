@@ -28,8 +28,9 @@
                                     |              22 tests         |
                                     +--------+----------+-----------+
                                              |
-                                       ⭕ commands.lua
-                                        (est. 200)
+                                       ✅ commands.lua
+                                        (171 lines)
+                                         14 tests
                                              |
                                     +--------+--------+
                                     |                 |
@@ -100,13 +101,17 @@
 **Size**: 280 lines
 **Commit**: [pending]
 
-### commands.lua ⏸️
+### commands.lua ✅ (DONE - PARALLEL)
 **Dependencies**:
 - state.lua ✅
-- render.lua ⏸️
+- render.lua ✅
 **Responsibilities**:
 - /continue, /clear, /help, /context handlers
 - Command routing
+- Help popup display
+**Status**: Completed with 14 tests
+**Size**: 171 lines
+**Commit**: [pending]
 
 ### help.lua ⏸️
 **Dependencies**:
@@ -115,21 +120,29 @@
 - Help popup
 - Welcome screen
 
-### model_picker.lua ⏸️
+### model_picker.lua ✅ (DONE - PARALLEL)
 **Dependencies**:
 - state.lua ✅
-- window.lua 🚧
+- window.lua ✅
 **Responsibilities**:
 - Model selection UI
 - Fetch available models
+- Parse model list from CLI
+**Status**: Completed with 18 tests
+**Size**: 151 lines
+**Commit**: [pending]
 
-### statusline.lua ⏸️
+### statusline.lua ✅ (DONE - PARALLEL)
 **Dependencies**:
 - state.lua ✅
 **Responsibilities**:
 - Generate statusline
 - Mode indicators
 - Activity/progress
+- Token count display
+**Status**: Completed with 14 tests
+**Size**: 108 lines
+**Commit**: [pending]
 
 ### init.lua ⏸️ (FINAL)
 **Dependencies**: ALL above modules
@@ -168,6 +181,12 @@
 - [x] Write comprehensive tests (27 tests)
 - [x] Update ui.lua to use render module
 
+### Phase 5: Three Parallel Modules ✅ (DONE - PARALLEL)
+- [x] **commands.lua**: Extract /clear, /continue, /help handlers (14 tests)
+- [x] **model_picker.lua**: Extract model selection UI (18 tests)
+- [x] **statusline.lua**: Extract statusline generation (14 tests)
+- [ ] Integrate all three into ui.lua (NEXT)
+
 ---
 
 ## Next Steps
@@ -201,12 +220,20 @@
 
 ## Progress
 
-**Lines extracted**: ~1,060 lines (330 + 260 + 188 + 280 = 1,058 including headers)
+**Lines extracted**: ~1,450 lines across 7 modules
+- state.lua: 330 lines (27 tests)
+- window.lua: 260 lines (15 tests)
+- input.lua: 188 lines (22 tests)
+- render.lua: 280 lines (27 tests)
+- commands.lua: 171 lines (14 tests)
+- model_picker.lua: 151 lines (18 tests)
+- statusline.lua: 108 lines (14 tests)
+
 **Original ui.lua**: 3,914 lines
-**Current ui.lua**: 3,754 lines (after all integrations)
-**Reduction**: 160 lines (~4%)
-**Tests added**: 91 tests (27 state + 15 window + 22 input + 27 render)
-**All tests passing**: 91/91 new tests ✅
+**Current ui.lua**: 3,754 lines (TBD after integrations)
+**Reduction**: 160+ lines (~4%+, more after integrations)
+**Tests added**: 137 tests total ✅
+**All tests passing**: 137/137 ✅
 
 ---
 
